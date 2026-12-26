@@ -35,6 +35,15 @@ The first time, it opens the demo and plays it through the default output at
 "Audio and MIDI". The [daisybench README](crates/daisybench/README.md) explains
 the window.
 
+## Let an AI build it
+
+Open this folder, or a project of yours, in an AI coding tool that can run commands
+on this PC, and say what you want: "Make a tremolo with a rate knob and a depth
+knob, and test it". [AGENTS.md](AGENTS.md) tells it how to design the board, write
+the firmware, and check the result without making a sound. New projects get
+instructions of their own. Keep the project open in the workbench, and you see and
+hear each change as it is saved.
+
 ## Build, test and run without a window
 
 ```powershell
@@ -48,6 +57,10 @@ cargo run -p board-core --bin board-check -- check boards\expression_delay.json
 # Compile the demo firmware and run its audio tests
 cargo run --release -p audio-loopback --bin daisybench-test -- firmware\expression_delay
 
+# Start a project, and see what its firmware does
+cargo run --release -p audio-loopback --bin daisybench-test -- new C:\synths\my-delay
+cargo run --release -p audio-loopback --bin daisybench-test -- inspect C:\synths\my-delay --input sine
+
 # Play the demo live, with a test tone as its input
 cargo run --release -p audio-loopback --bin daisybench-live -- firmware\expression_delay --input sine
 ```
@@ -56,7 +69,8 @@ cargo run --release -p audio-loopback --bin daisybench-live -- firmware\expressi
 
 ```text
 boards/              example boards (board.json files)
-schemas/             JSON Schema for board.json, for editor completion
+schemas/             JSON Schemas for board.json, tests.json and daisybench.json
+AGENTS.md            guide for AI coding tools
 firmware/            demo firmware, libDaisy desktop shim and vendored libraries
 crates/board-core/   board format, circuit model and electrical rules
 crates/mcu-runtime/  compiles, runs and hot-swaps firmware

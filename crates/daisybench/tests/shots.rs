@@ -93,7 +93,7 @@ fn take_more_pictures() {
     save(&mut window, "empty");
     let folder = tempfile::tempdir().unwrap();
     let project = folder.path().join("My synth");
-    daisybench::project::create(&project).unwrap();
+    audio_loopback::new_project(&project).unwrap();
     let mut window = run_project(&project, vec2(1000.0, 640.0));
     pass(&mut window, 1.0);
     save(&mut window, "small");

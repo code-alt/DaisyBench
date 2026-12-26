@@ -234,6 +234,14 @@ impl Circuit {
                 ElementKind::Switch {
                     normally_closed, ..
                 } => f64::from(u8::from(normally_closed)),
+                // As close to 0 V as it gets: audio swings both ways.
+                ElementKind::Source {
+                    min_volts,
+                    max_volts,
+                    ..
+                } if max_volts > min_volts => {
+                    (-min_volts / (max_volts - min_volts)).clamp(0.0, 1.0)
+                }
                 _ => 0.0,
             })
             .collect()

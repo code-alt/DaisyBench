@@ -6,7 +6,8 @@ use std::path::{Path, PathBuf};
 
 use board_core::{Board, ErcOptions, ProfileRegistry, ValidatedBoard, validate};
 use mcu_runtime::{FaultKind, McuIo, MidiPort, Project};
-use serde::Deserialize;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use sim_devices::{Automation, Curve, Panel, Workbench};
 
 use crate::analysis::{decibels, defects, peak, peak_index, rms, strongest_frequency, tone_level};
@@ -34,9 +35,12 @@ pub enum SuiteError {
 }
 
 /// The contents of `tests.json`.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Suite {
+    /// Where the JSON Schema for this file is. For editors only.
+    #[serde(rename = "$schema", default)]
+    pub schema: Option<String>,
     /// Whether to also run the tests that suit any firmware.
     #[serde(default = "yes")]
     pub baseline: bool,
@@ -51,6 +55,7 @@ fn yes() -> bool {
 impl Default for Suite {
     fn default() -> Self {
         Self {
+            schema: None,
             baseline: true,
             tests: Vec::new(),
         }
@@ -58,7 +63,7 @@ impl Default for Suite {
 }
 
 /// Something a test puts up with that would otherwise make it fail.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Allowance {
     Clipping,
@@ -72,7 +77,7 @@ pub enum Allowance {
     PinMismatch,
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct TestCase {
     pub name: String,
@@ -105,7 +110,7 @@ fn one_second() -> f64 {
     1.0
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct MidiInput {
     /// Seconds from the start.
@@ -117,7 +122,7 @@ pub struct MidiInput {
     pub uart: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Channel {
     #[default]
@@ -125,7 +130,7 @@ pub enum Channel {
     Right,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Measure {
     /// Highest level in decibels.
@@ -145,7 +150,7 @@ pub enum Measure {
 }
 
 /// A number that has to lie within limits.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Check {
     pub measure: Measure,
@@ -219,7 +224,8 @@ impl Check {
 
     /// Describes what is wrong, if anything is.
     fn failure(&self, run: &Rendered) -> Option<String> {
-        let label = format!("{:?}", self.measure);
+        let label = serde_json::to_value(self.measure).unwrap_or_default();
+        let label = label.as_str().unwrap_or_default();
         let value = match self.measure(run) {
             Ok(value) => value,
             Err(message) => return Some(format!("{label}: {message}")),
@@ -281,6 +287,12 @@ pub fn load_board(project: &Project, other: Option<&Path>) -> Result<ValidatedBo
 impl Suite {
     pub const FILE: &str = "tests.json";
 
+    /// JSON Schema for `tests.json`, committed as `schemas/tests.schema.json`.
+    pub fn json_schema() -> String {
+        let schema = schemars::schema_for!(Self);
+        serde_json::to_string_pretty(&schema).expect("schema serialises to JSON") + "\n"
+    }
+
     /// Reads `tests.json` in a project's folder. Without one, only the baseline
     /// tests are run.
     pub fn load(project: &Project) -> Result<Self, SuiteError> {
@@ -330,12 +342,7 @@ fn baseline(panel: &Panel) -> Vec<TestCase> {
         input,
         seconds: 2.0,
         controls: knobs.map(positions).unwrap_or_default(),
-        automation: BTreeMap::new(),
-        midi: Vec::new(),
-        allow: Vec::new(),
-        checks: Vec::new(),
-        prints: Vec::new(),
-        sends_midi: Vec::new(),
+        ..TestCase::new("")
     };
     let impulse = Signal::Impulse {
         at: 0.0,
@@ -383,6 +390,22 @@ fn baseline(panel: &Panel) -> Vec<TestCase> {
 }
 
 impl TestCase {
+    /// A second of silence with everything at rest.
+    pub fn new(name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            input: Signal::default(),
+            seconds: one_second(),
+            controls: BTreeMap::new(),
+            automation: BTreeMap::new(),
+            midi: Vec::new(),
+            allow: Vec::new(),
+            checks: Vec::new(),
+            prints: Vec::new(),
+            sends_midi: Vec::new(),
+        }
+    }
+
     /// Runs the test. An error means that the test itself is wrong.
     pub fn run(
         &self,

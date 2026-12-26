@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ProjectConfig",
+  "description": "Optional settings in `daisybench.json`, next to the source code. Paths are\nrelative to that folder.",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "description": "Where the JSON Schema for this file is. For editors only.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    },
+    "board": {
+      "description": "The `board.json` this firmware is for.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    },
+    "defines": {
+      "description": "`NAME` or `NAME=value`.",
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "string"
+      }
+    },
+    "include_dirs": {
+      "description": "More folders with headers. The project's own is always searched.",
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "additionalProperties": false
+}

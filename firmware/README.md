@@ -6,7 +6,8 @@
 
 ## Writing firmware
 
-A project is a folder with C++ source code that includes `daisy_seed.h` and
+`daisybench-test new <folder>`, or File > New project in the window, starts one. A
+project is a folder with C++ source code that includes `daisy_seed.h` and
 `daisysp.h` as usual. Two optional files describe it to the workbench:
 
 ```jsonc

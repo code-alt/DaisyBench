@@ -8,15 +8,19 @@
 
 pub mod analysis;
 pub mod live;
+mod new_project;
+mod picture;
 mod render;
 mod signal;
 mod suite;
 mod wav;
 
-pub use render::{MidiMessage, RenderError, Rendered, Scenario, render};
+pub use new_project::new_project;
+pub use picture::{save_display, save_png};
+pub use render::{MidiMessage, PinState, RenderError, Rendered, Scenario, render};
 pub use signal::{Signal, SignalError};
 pub use suite::{
-    Allowance, Channel, Check, Measure, Outcome, Suite, SuiteError, TestCase, load_board,
+    Allowance, Channel, Check, Measure, MidiInput, Outcome, Suite, SuiteError, TestCase, load_board,
 };
 pub use wav::{Recorder, WavError, read_wav, write_wav};
 

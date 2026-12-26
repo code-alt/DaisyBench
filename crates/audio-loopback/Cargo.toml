@@ -8,7 +8,7 @@ publish.workspace = true
 
 [[bin]]
 name = "daisybench-test"
-path = "src/bin/daisybench-test.rs"
+path = "src/bin/daisybench-test/main.rs"
 
 [[bin]]
 name = "daisybench-live"
@@ -24,8 +24,10 @@ cpal.workspace = true
 hound.workspace = true
 mcu-runtime.workspace = true
 midir.workspace = true
+png.workspace = true
 realfft.workspace = true
 rtrb.workspace = true
+schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sim-devices.workspace = true

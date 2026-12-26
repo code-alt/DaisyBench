@@ -447,8 +447,10 @@ dependencies = [
  "hound",
  "mcu-runtime",
  "midir",
+ "png",
  "realfft",
  "rtrb",
+ "schemars",
  "serde",
  "serde_json",
  "sim-devices",
@@ -1010,6 +1012,7 @@ dependencies = [
  "serde_json",
  "sim-devices",
  "tempfile",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2115,6 +2118,7 @@ dependencies = [
  "find-msvc-tools",
  "libloading 0.9.1",
  "rtrb",
+ "schemars",
  "serde",
  "serde_json",
  "tempfile",
@@ -3573,6 +3577,7 @@ version = "0.1.0"
 dependencies = [
  "board-core",
  "mcu-runtime",
+ "schemars",
  "serde",
  "serde_json",
  "thiserror 2.0.24",

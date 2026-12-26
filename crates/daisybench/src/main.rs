@@ -3,11 +3,16 @@
 
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::sync::mpsc::{Receiver, channel};
 
 use daisybench::settings::Settings;
-use daisybench::{App, Options};
+use daisybench::{App, Options, Screenshot};
 use eframe::egui::{IconData, ViewportBuilder};
+use mcu_runtime::Project;
 use rfd::{MessageDialog, MessageLevel};
+use windows_sys::Win32::System::Console::{
+    ATTACH_PARENT_PROCESS, AttachConsole, GetStdHandle, STD_ERROR_HANDLE, STD_OUTPUT_HANDLE,
+};
 
 const HELP: &str = "\
 A virtual workbench for Daisy Seed boards and firmware.
@@ -23,14 +28,24 @@ Options:
   --silent         do not open an audio device
   --settings <file>
                    keep settings in this file instead of the user's folder
+  --screenshot <png>
+                   take a picture of the window once the firmware runs, and close
+                   it again; silent, and leaves the settings alone. In PowerShell,
+                   add \"| Out-String\" to wait for it.
   -h, --help       show this help
 ";
 
-fn parse(mut arguments: impl Iterator<Item = String>) -> Result<Options, String> {
+/// How a screenshot went.
+type Pictures = Receiver<Result<(), String>>;
+
+fn parse(
+    mut arguments: impl Iterator<Item = String>,
+) -> Result<(Options, Option<Pictures>), String> {
     let mut options = Options {
         settings: Settings::default_path(),
         ..Default::default()
     };
+    let mut pictures = None;
     while let Some(argument) = arguments.next() {
         match argument.as_str() {
             "--board" => {
@@ -40,6 +55,15 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Result<Options, String>
             "--settings" => {
                 let path = arguments.next().ok_or("--settings needs a value")?;
                 options.settings = Some(path.into());
+            }
+            "--screenshot" => {
+                let path = arguments.next().ok_or("--screenshot needs a value")?;
+                let (done, results) = channel();
+                options.screenshot = Some(Screenshot {
+                    path: path.into(),
+                    done,
+                });
+                pictures = Some(results);
             }
             "--silent" => options.silent = true,
             _ if argument.starts_with('-') => return Err(format!("unknown option {argument}")),
@@ -51,11 +75,18 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Result<Options, String>
         // It is remembered, and the next start may be from another folder.
         *project = std::path::absolute(&*project).map_err(|e| e.to_string())?;
     }
+    if options.screenshot.is_some() {
+        options.silent = true;
+        options.settings = None;
+        if let Some(project) = &options.project {
+            Project::open(project).map_err(|e| e.to_string())?;
+        }
+    }
     let first_time = options.settings.as_deref().is_none_or(|p| !p.exists());
     if options.project.is_none() && first_time {
         options.project = demo();
     }
-    Ok(options)
+    Ok((options, pictures))
 }
 
 /// The demo, if this program was built in the repository.
@@ -94,9 +125,26 @@ fn icon() -> IconData {
 }
 
 /// Windows does not give this program a console, except in development builds.
+/// It can use that of the program that started it, unless that is the desktop.
+fn has_console() -> bool {
+    let is_open = |stream| {
+        // SAFETY: takes no pointers.
+        let handle = unsafe { GetStdHandle(stream) };
+        !handle.is_null() && handle as isize != -1
+    };
+    // SAFETY: takes no pointers.
+    (is_open(STD_OUTPUT_HANDLE) && is_open(STD_ERROR_HANDLE))
+        || unsafe { AttachConsole(ATTACH_PARENT_PROCESS) } != 0
+}
+
+/// A dialog would keep scripts waiting forever, so it is the last resort.
 fn tell(text: &str, level: MessageLevel) {
-    if cfg!(debug_assertions) {
-        eprintln!("{text}");
+    if has_console() {
+        if matches!(level, MessageLevel::Error) {
+            eprintln!("{text}");
+        } else {
+            println!("{text}");
+        }
     } else {
         let dialog = MessageDialog::new().set_title("DaisyBench");
         dialog.set_level(level).set_description(text).show();
@@ -109,14 +157,17 @@ fn main() -> ExitCode {
         tell(HELP, MessageLevel::Info);
         return ExitCode::SUCCESS;
     }
-    let options = match parse(arguments.into_iter()) {
-        Ok(options) => options,
+    let (options, pictures) = match parse(arguments.into_iter()) {
+        Ok(parsed) => parsed,
         Err(message) => {
             tell(&format!("error: {message}\n\n{HELP}"), MessageLevel::Error);
             return ExitCode::from(2);
         }
     };
+    let picture = options.screenshot.as_ref().map(|s| s.path.clone());
     let window = ViewportBuilder::default()
+        // Leaves the keyboard to what the user is doing.
+        .with_active(picture.is_none())
         .with_inner_size([1440.0, 900.0])
         .with_min_inner_size([900.0, 600.0])
         .with_icon(icon());
@@ -127,7 +178,16 @@ fn main() -> ExitCode {
     let start = move |cc: &eframe::CreationContext| -> eframe::Result<_, _> {
         Ok(Box::new(App::new(&cc.egui_ctx, options)) as Box<dyn eframe::App>)
     };
-    match eframe::run_native("DaisyBench", native, Box::new(start)) {
+    let mut result =
+        eframe::run_native("DaisyBench", native, Box::new(start)).map_err(|e| e.to_string());
+    if let (Ok(()), Some(pictures), Some(path)) = (&result, pictures, picture) {
+        let closed = Err("the window was closed before the picture was taken".to_owned());
+        result = pictures.try_recv().unwrap_or(closed);
+        if result.is_ok() {
+            tell(&format!("saved {}", path.display()), MessageLevel::Info);
+        }
+    }
+    match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             tell(&format!("error: {error}"), MessageLevel::Error);
@@ -143,7 +203,7 @@ mod tests {
     use super::*;
 
     fn parsed(line: &str) -> Result<Options, String> {
-        parse(line.split_whitespace().map(str::to_owned))
+        parse(line.split_whitespace().map(str::to_owned)).map(|(options, _)| options)
     }
 
     #[test]
@@ -155,6 +215,10 @@ mod tests {
         assert!(options.silent);
         let first_time = parsed("--settings does/not/exist.json").unwrap();
         assert!(first_time.project.unwrap().ends_with("expression_delay"));
+        let picture = parsed("--screenshot board.png").unwrap();
+        assert!(picture.silent && picture.settings.is_none());
+        assert_eq!(picture.screenshot.unwrap().path, Path::new("board.png"));
+        assert!(parsed("no/such/folder --screenshot board.png").is_err());
         assert!(parsed("--loud").is_err());
         assert!(parsed("a b").is_err());
         assert!(parsed("--board").is_err());

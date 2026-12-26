@@ -16,7 +16,9 @@ cargo run -p board-core --bin board-check -- pinout
 ```
 
 `check` exits with 0 if the board passed, 1 if it has errors and 2 if the file
-could not be read, so it can be used in scripts.
+could not be read, so it can be used in scripts. `--json` prints `passed` with the
+`violations`, the `structure_errors` of a board whose names do not match, or the
+`error` if the file could not be read.
 
 ## board.json
 

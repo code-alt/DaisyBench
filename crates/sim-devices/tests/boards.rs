@@ -121,6 +121,9 @@ fn knobs_and_pedals_move_their_voltages() {
     let volts = |name| rig.panel().net_volts(net(name)).unwrap();
     assert!((volts("TIME") - 3.3).abs() < 0.01);
     assert_eq!(volts("3V3A"), 3.3);
+    // Audio swings around 0 V, and only its average is simulated here.
+    assert!(volts("IN_L").abs() < 1e-9, "{}", volts("IN_L"));
+    assert!(volts("OUT_R").abs() < 1e-9, "{}", volts("OUT_R"));
 }
 
 #[test]

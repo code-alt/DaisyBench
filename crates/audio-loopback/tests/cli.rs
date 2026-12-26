@@ -151,6 +151,20 @@ fn mistakes_exit_with_status_2() {
         (&[".", "--filter", "x"], "no control called RV7; it has RV1"),
         (&[".", "--filter", "zzz"], "no test matches"),
         (&["render", "."], "needs --in and --out"),
+        (&[".", "--seconds", "1"], "--seconds does not apply here"),
+        (&["inspect", ".", "--input", "loud"], "expected off, sine"),
+        (&["inspect", ".", "--input", "sine:x"], "bad frequency"),
+        (&["inspect", ".", "--midi", "90 3c 64z"], "hexadecimal"),
+        (&["inspect", ".", "--seconds", "-1"], "bad number"),
+        (&["inspect", ".", "--seconds", "0"], "above 0"),
+        (&["inspect", ".", "--test", "zzz"], "no test has a name"),
+        (&["inspect", ".", "--set", "RV9=1"], "no control called RV9"),
+        (
+            &["schema", "board"],
+            "there are schemas for: tests, project",
+        ),
+        (&["new"], "no folder given"),
+        (&["new", "."], "already contains main.cpp"),
         (
             &["render", ".", "--in", "a", "--out", "b", "--set", "RV1"],
             "CONTROL=NUMBER",
@@ -167,6 +181,177 @@ fn mistakes_exit_with_status_2() {
         text.contains("main.cpp(1): error: 'x': undeclared"),
         "{text}"
     );
+}
+
+fn json(output: &Output) -> serde_json::Value {
+    let text = String::from_utf8_lossy(&output.stdout);
+    serde_json::from_str(&text).unwrap_or_else(|e| panic!("{e}: {text}"))
+}
+
+/// Programs that ask for JSON get it whatever happens.
+#[test]
+fn errors_are_available_as_json() {
+    let dir = project("knob");
+    let (output, _) = run(dir.path(), &["missing", "--json"]);
+    assert_eq!(output.status.code(), Some(2));
+    let report = json(&output);
+    assert_eq!(report["passed"], false);
+    assert!(report["error"].as_str().unwrap().contains("missing"));
+    assert_eq!(report["diagnostics"], serde_json::json!([]));
+
+    let (output, _) = run(dir.path(), &[".", "--colour", "--json"]);
+    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(json(&output)["error"], "unknown option --colour");
+
+    fs::write(dir.path().join("main.cpp"), "\nint main() { return x; }").unwrap();
+    for arguments in [&[".", "--json"][..], &["inspect", ".", "--json"]] {
+        let (output, _) = run(dir.path(), arguments);
+        assert_eq!(output.status.code(), Some(2));
+        let report = json(&output);
+        let first = &report["diagnostics"][0];
+        assert_eq!(first["level"], "error");
+        assert_eq!(first["line"], 2);
+        assert!(first["file"].as_str().unwrap().ends_with("main.cpp"));
+        assert!(first["message"].as_str().unwrap().contains("'x'"));
+    }
+}
+
+#[test]
+fn a_run_can_be_inspected() {
+    let dir = project("knob");
+    let arguments = [
+        "inspect",
+        ".",
+        "--set",
+        "RV1=0.5",
+        "--input",
+        "sine:1000",
+        "--seconds",
+        "0.5",
+        "--json",
+    ];
+    let (output, text) = run(dir.path(), &arguments);
+    assert_eq!(output.status.code(), Some(0), "{text}");
+    let report = json(&output);
+    let near = |value: &serde_json::Value, expected: f64, tolerance: f64| {
+        let value = value.as_f64().unwrap_or(f64::NAN);
+        assert!((value - expected).abs() < tolerance, "{value} {expected}");
+    };
+    assert_eq!(report["passed"], true);
+    assert_eq!(report["problems"], serde_json::json!([]));
+    near(&report["input"]["left"]["peak_db"], -12.04, 0.01);
+    near(&report["output"]["right"]["peak_db"], -18.06, 0.01);
+    near(&report["output"]["left"]["loudest_hz"], 1000.0, 1.0);
+    let over_time = report["output"]["left"]["rms_db_over_time"].as_array();
+    assert_eq!(over_time.unwrap().len(), 10);
+    near(&report["net_volts"]["LEVEL"], 1.65, 0.01);
+    near(&report["controls"]["RV1"], 0.5, 1e-9);
+    assert_eq!(report["pins"]["A0"]["mode"], "adc");
+
+    // Silence has no level and no pitch, and people get text.
+    let (output, _) = run(dir.path(), &["inspect", ".", "--json"]);
+    let left = &json(&output)["output"]["left"];
+    assert!(left["peak_db"].is_null() && left["loudest_hz"].is_null());
+    let (output, text) = run(dir.path(), &["inspect", "."]);
+    assert_eq!(output.status.code(), Some(0), "{text}");
+    assert!(text.contains("LEVEL         1.65 V"), "{text}");
+
+    // Something is wrong with this one.
+    let dir = project("9.0f");
+    let (output, _) = run(dir.path(), &["inspect", ".", "--input", "noise", "--json"]);
+    assert_eq!(output.status.code(), Some(1));
+    let report = json(&output);
+    assert_eq!(report["passed"], false);
+    assert!(
+        report["problems"][0].as_str().unwrap().contains("clipped"),
+        "{report:#}"
+    );
+}
+
+#[test]
+fn displays_leds_and_tests_can_be_inspected() {
+    let demo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../firmware/expression_delay");
+    let demo = demo.to_str().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let (output, text) = run(
+        dir.path(),
+        &[
+            "inspect", demo, "--test", "toe down", "--save", "out", "--json",
+        ],
+    );
+    assert_eq!(output.status.code(), Some(0), "{text}");
+    let report = json(&output);
+    assert_eq!(report["controls"]["EXP1"], 1.0);
+    let display = &report["displays"]["DS1"];
+    assert!(display["lit_pixels"].as_u64().unwrap() > 500);
+    let picture = Path::new(display["picture"].as_str().unwrap());
+    assert!(picture.is_absolute() && picture.ends_with("out/DS1.png"));
+    assert!(fs::read(picture).unwrap().starts_with(b"\x89PNG"));
+    assert!(dir.path().join("out/output.wav").exists());
+    assert!(report["leds"]["D1"]["ma"].as_f64().unwrap() > 0.1);
+
+    // Without a folder for pictures, displays are drawn with characters.
+    let (output, _) = run(dir.path(), &["inspect", demo, "--json"]);
+    let report = json(&output);
+    let rows = report["displays"]["DS1"]["rows"].as_array().unwrap();
+    assert_eq!((rows.len(), rows[0].as_str().unwrap().len()), (64, 128));
+}
+
+#[test]
+fn text_and_midi_can_be_inspected() {
+    let dir = project("knob");
+    let echo = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/midi_answer.cpp");
+    fs::copy(echo, dir.path().join("main.cpp")).unwrap();
+    let arguments = [
+        "inspect",
+        ".",
+        "--midi",
+        "0.1 90 3c 64",
+        "--midi",
+        "0.2 90 40 64",
+        "--json",
+    ];
+    let (output, text) = run(dir.path(), &arguments);
+    assert_eq!(output.status.code(), Some(0), "{text}");
+    let report = json(&output);
+    // libDaisy starts with a greeting.
+    let printed = report["printed"].as_array().unwrap();
+    assert_eq!(
+        printed[printed.len() - 3..],
+        ["ready", "note 60", "note 64"]
+    );
+    assert_eq!(report["midi_messages"], 2);
+    assert_eq!(
+        report["midi_sent"][1]["bytes"],
+        serde_json::json!([144, 76, 100])
+    );
+    let at = report["midi_sent"][0]["at"].as_f64().unwrap();
+    assert!((at - 0.1).abs() < 0.01, "{at}");
+}
+
+#[test]
+fn projects_can_be_started() {
+    let dir = tempfile::tempdir().unwrap();
+    let (output, text) = run(dir.path(), &["new", "synths/first", "--json"]);
+    assert_eq!(output.status.code(), Some(0), "{text}");
+    let report = json(&output);
+    let folder = Path::new(report["folder"].as_str().unwrap());
+    for file in report["files"].as_array().unwrap() {
+        assert!(folder.join(file.as_str().unwrap()).is_file(), "{file}");
+    }
+    let (output, text) = run(folder, &["."]);
+    assert_eq!(output.status.code(), Some(0), "{text}");
+    assert!(text.contains("8 passed, 0 failed"), "{text}");
+}
+
+#[test]
+fn schemas_can_be_printed() {
+    let dir = tempfile::tempdir().unwrap();
+    for (what, key) in [("tests", "baseline"), ("project", "include_dirs")] {
+        let (output, text) = run(dir.path(), &["schema", what]);
+        assert_eq!(output.status.code(), Some(0), "{text}");
+        assert!(json(&output)["properties"][key].is_object());
+    }
 }
 
 #[test]

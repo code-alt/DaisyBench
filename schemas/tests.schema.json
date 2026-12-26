@@ -1,0 +1,598 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Suite",
+  "description": "The contents of `tests.json`.",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "description": "Where the JSON Schema for this file is. For editors only.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    },
+    "baseline": {
+      "description": "Whether to also run the tests that suit any firmware.",
+      "type": "boolean",
+      "default": true
+    },
+    "tests": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/TestCase"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "Allowance": {
+      "description": "Something a test puts up with that would otherwise make it fail.",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "clipping",
+            "denormals",
+            "pin_mismatch"
+          ]
+        },
+        {
+          "description": "Heap use in the audio callback.",
+          "type": "string",
+          "const": "allocation"
+        },
+        {
+          "description": "Waiting in the audio callback.",
+          "type": "string",
+          "const": "blocking"
+        },
+        {
+          "description": "Constructors of variables in SDRAM.",
+          "type": "string",
+          "const": "early_sdram"
+        }
+      ]
+    },
+    "Channel": {
+      "type": "string",
+      "enum": [
+        "left",
+        "right"
+      ]
+    },
+    "Check": {
+      "description": "A number that has to lie within limits.",
+      "type": "object",
+      "properties": {
+        "channel": {
+          "$ref": "#/$defs/Channel"
+        },
+        "from": {
+          "description": "Part of the run to look at, in seconds.",
+          "type": "number",
+          "format": "double",
+          "default": 0.0
+        },
+        "hz": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "default": null
+        },
+        "max": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "default": null
+        },
+        "measure": {
+          "$ref": "#/$defs/Measure"
+        },
+        "min": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "default": null
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "to": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "default": null
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "measure"
+      ]
+    },
+    "Curve": {
+      "description": "How a control moves over time. Times are in seconds.\n\nValues are positions from 0 to 1 for knobs and CV, detents for encoders, and\npressed (0.5 or more) or released for buttons.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "hold": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "hold"
+          ]
+        },
+        {
+          "description": "Moves from one value to another and stays there.",
+          "type": "object",
+          "properties": {
+            "ramp": {
+              "type": "object",
+              "properties": {
+                "duration": {
+                  "type": "number",
+                  "format": "double"
+                },
+                "from": {
+                  "type": "number",
+                  "format": "double"
+                },
+                "start": {
+                  "type": "number",
+                  "format": "double",
+                  "default": 0.0
+                },
+                "to": {
+                  "type": "number",
+                  "format": "double"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "from",
+                "to",
+                "duration"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "ramp"
+          ]
+        },
+        {
+          "description": "Swings between two values, starting at `from` for every waveform.",
+          "type": "object",
+          "properties": {
+            "lfo": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "number",
+                  "format": "double",
+                  "default": 0.0
+                },
+                "hz": {
+                  "type": "number",
+                  "format": "double"
+                },
+                "phase": {
+                  "description": "Head start, in cycles.",
+                  "type": "number",
+                  "format": "double",
+                  "default": 0.0
+                },
+                "to": {
+                  "type": "number",
+                  "format": "double",
+                  "default": 1.0
+                },
+                "waveform": {
+                  "$ref": "#/$defs/Waveform"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "hz"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "lfo"
+          ]
+        },
+        {
+          "description": "Jumps through a list of values.",
+          "type": "object",
+          "properties": {
+            "steps": {
+              "type": "object",
+              "properties": {
+                "every": {
+                  "description": "Length of each step.",
+                  "type": "number",
+                  "format": "double"
+                },
+                "repeat": {
+                  "description": "Start over at the end instead of holding the last value.",
+                  "type": "boolean",
+                  "default": false
+                },
+                "values": {
+                  "type": "array",
+                  "items": {
+                    "type": "number",
+                    "format": "double"
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "values",
+                "every"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "steps"
+          ]
+        },
+        {
+          "description": "Straight lines between `[time, value]` pairs, in order of time.",
+          "type": "object",
+          "properties": {
+            "points": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "format": "double"
+                },
+                "maxItems": 2,
+                "minItems": 2
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "points"
+          ]
+        }
+      ]
+    },
+    "Measure": {
+      "oneOf": [
+        {
+          "description": "Highest level in decibels.",
+          "type": "string",
+          "const": "peak_db"
+        },
+        {
+          "description": "Average level in decibels.",
+          "type": "string",
+          "const": "rms_db"
+        },
+        {
+          "description": "Level of the sine at frequency `hz`, in decibels.",
+          "type": "string",
+          "const": "tone_db"
+        },
+        {
+          "description": "Frequency of the loudest partial.",
+          "type": "string",
+          "const": "frequency"
+        },
+        {
+          "description": "When the highest level is reached, in seconds.",
+          "type": "string",
+          "const": "peak_time"
+        },
+        {
+          "description": "Average current through the LED `name`, in milliamperes.",
+          "type": "string",
+          "const": "led_ma"
+        },
+        {
+          "description": "Lit pixels on the display `name` at the end.",
+          "type": "string",
+          "const": "lit_pixels"
+        }
+      ]
+    },
+    "MidiInput": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "description": "Seconds from the start.",
+          "type": "number",
+          "format": "double",
+          "default": 0.0
+        },
+        "bytes": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0
+          }
+        },
+        "uart": {
+          "description": "Use the serial MIDI input instead of USB.",
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "bytes"
+      ]
+    },
+    "Signal": {
+      "description": "What goes into the firmware's audio input. Levels are linear, with 1 as full\nscale; times are in seconds.",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "silence"
+          ]
+        },
+        {
+          "description": "A single sample.",
+          "type": "object",
+          "properties": {
+            "impulse": {
+              "type": "object",
+              "properties": {
+                "at": {
+                  "type": "number",
+                  "format": "double",
+                  "default": 0.0
+                },
+                "level": {
+                  "type": "number",
+                  "format": "double",
+                  "default": 0.9
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "impulse"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "sine": {
+              "type": "object",
+              "properties": {
+                "hz": {
+                  "type": "number",
+                  "format": "double"
+                },
+                "length": {
+                  "description": "Stop after this long, for hearing what rings on.",
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "format": "double",
+                  "default": null
+                },
+                "level": {
+                  "type": "number",
+                  "format": "double",
+                  "default": 0.25
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "hz"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "sine"
+          ]
+        },
+        {
+          "description": "Glides through all frequencies, spending equal time in each octave.",
+          "type": "object",
+          "properties": {
+            "sweep": {
+              "type": "object",
+              "properties": {
+                "from_hz": {
+                  "type": "number",
+                  "format": "double",
+                  "default": 20.0
+                },
+                "length": {
+                  "type": "number",
+                  "format": "double"
+                },
+                "level": {
+                  "type": "number",
+                  "format": "double",
+                  "default": 0.25
+                },
+                "to_hz": {
+                  "type": "number",
+                  "format": "double",
+                  "default": 20000.0
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "length"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "sweep"
+          ]
+        },
+        {
+          "description": "White noise, the same every time.",
+          "type": "object",
+          "properties": {
+            "noise": {
+              "type": "object",
+              "properties": {
+                "length": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "format": "double",
+                  "default": null
+                },
+                "level": {
+                  "type": "number",
+                  "format": "double",
+                  "default": 0.25
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "noise"
+          ]
+        },
+        {
+          "description": "A file, relative to the test description. Must match the firmware's rate.",
+          "type": "object",
+          "properties": {
+            "wav": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "wav"
+          ]
+        }
+      ]
+    },
+    "TestCase": {
+      "type": "object",
+      "properties": {
+        "allow": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Allowance"
+          }
+        },
+        "automation": {
+          "description": "Controls that move.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Curve"
+          }
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Check"
+          }
+        },
+        "controls": {
+          "description": "Positions of controls from the start on.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "number",
+            "format": "double"
+          },
+          "default": {}
+        },
+        "input": {
+          "$ref": "#/$defs/Signal"
+        },
+        "midi": {
+          "description": "MIDI messages for the firmware.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MidiInput"
+          }
+        },
+        "name": {
+          "type": "string"
+        },
+        "prints": {
+          "description": "Text that must appear in the firmware's log.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        },
+        "seconds": {
+          "type": "number",
+          "format": "double",
+          "default": 1.0
+        },
+        "sends_midi": {
+          "description": "Messages that the firmware must send, in this order.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ]
+    },
+    "Waveform": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "sine",
+            "triangle",
+            "square"
+          ]
+        },
+        {
+          "description": "Rises steadily, then drops.",
+          "type": "string",
+          "const": "saw"
+        }
+      ]
+    }
+  }
+}

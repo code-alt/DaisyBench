@@ -152,7 +152,7 @@ pub struct Toolchain {
 impl Toolchain {
     /// Locates Visual C++ and the shim.
     pub fn find() -> Result<Self, BuildError> {
-        let home = find_home().ok_or(BuildError::NoShim)?;
+        let home = home().ok_or(BuildError::NoShim)?;
         let find = |name| find_msvc_tools::find_tool(TARGET, name).ok_or(BuildError::NoCompiler);
         let compiler = find("cl.exe")?;
         let mut env: Vec<_> = compiler.env().into_iter().cloned().collect();
@@ -373,7 +373,7 @@ struct ToolOutput {
 
 /// The repository: named by `DAISYBENCH_HOME`, or around the program, the
 /// current folder or the place this crate was built.
-fn find_home() -> Option<PathBuf> {
+pub fn home() -> Option<PathBuf> {
     let is_home = |dir: &Path| dir.join("firmware/shim/include/daisybench_abi.h").is_file();
     if let Some(home) = std::env::var_os("DAISYBENCH_HOME") {
         let home = std::path::absolute(home).ok()?;

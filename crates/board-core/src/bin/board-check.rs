@@ -55,11 +55,22 @@ fn check(args: &[&str]) -> Result<ExitCode, String> {
             _ => path = Some(arg),
         }
     }
-    let board = Board::load(path.ok_or(USAGE)?).map_err(|e| e.to_string())?;
+    let board = match Board::load(path.ok_or(USAGE)?) {
+        Ok(board) => board,
+        Err(error) => {
+            if as_json {
+                println!(
+                    "{:#}",
+                    json!({ "passed": false, "error": error.to_string() })
+                );
+            }
+            return Err(error.to_string());
+        }
+    };
 
     let result = validate(board, &ProfileRegistry::default(), options);
     let passed = result.is_ok();
-    let (text, value) = match result {
+    let (text, mut value) = match result {
         Ok(board) => (board.report().to_string(), json!(board.report())),
         Err(ValidationError::Electrical(report)) => (report.to_string(), json!(report)),
         // The electrical rules cannot run until every name resolves.
@@ -70,6 +81,7 @@ fn check(args: &[&str]) -> Result<ExitCode, String> {
         }
     };
     if as_json {
+        value["passed"] = json!(passed);
         println!("{value:#}");
     } else {
         println!("{text}");

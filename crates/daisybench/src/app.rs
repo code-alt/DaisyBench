@@ -4,20 +4,21 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::Ordering::Relaxed;
-use std::sync::mpsc::{Receiver, channel};
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant, SystemTime};
 
-use audio_loopback::Signal;
 use audio_loopback::analysis::decibels;
 use audio_loopback::live::{
     AudioSettings, Clip, DeviceInfo, Devices, Input, InputChannels, MidiPorts, Output,
     audio_devices, midi_ports,
 };
+use audio_loopback::{Signal, new_project, save_png};
 use board_core::kicad::import_netlist;
 use board_core::{PinRef, Severity};
 use eframe::egui::{
     self, Align, CentralPanel, Color32, ComboBox, Context, Key, KeyboardShortcut, Layout, Modal,
-    Modifiers, Panel, Rect, RichText, ScrollArea, Sense, Slider, Ui, ViewportCommand, Window, vec2,
+    Modifiers, Panel, Rect, RichText, ScreenshotCallback, ScrollArea, Sense, Slider, Ui,
+    ViewportCommand, Window, vec2,
 };
 use mcu_runtime::{BuildState, LogLine, LogSource, Project, Toolchain};
 
@@ -25,7 +26,6 @@ use crate::bench::Bench;
 use crate::canvas::{Canvas, Selection, paint_screen};
 use crate::document::{Document, at};
 use crate::keyboard::Keyboard;
-use crate::project;
 use crate::scope::{PinScope, Scope, Spectrum};
 use crate::settings::{OutputChoice, Settings};
 use crate::side::{Side, palette};
@@ -35,6 +35,11 @@ const FRAME: Duration = Duration::from_millis(16);
 const DISK_INTERVAL: Duration = Duration::from_secs(1);
 const MESSAGE_TIME: Duration = Duration::from_secs(8);
 const MAX_LOG: usize = 2000;
+/// How long the firmware runs before a picture of the window is taken, so that
+/// displays and meters show something.
+const TIME_FOR_PICTURE: Duration = Duration::from_secs(2);
+/// A picture is taken after this time even if the firmware is not ready.
+const PATIENCE: Duration = Duration::from_secs(90);
 /// The meters are left out of narrow windows.
 const ROOM_FOR_METERS: f32 = 640.0;
 /// The volume slider's lowest position is silence.
@@ -57,6 +62,26 @@ pub struct Options {
     pub settings: Option<PathBuf>,
     /// Do not open an audio device, whatever the settings say.
     pub silent: bool,
+    /// Take a picture of the window and close it.
+    pub screenshot: Option<Screenshot>,
+}
+
+/// For programs that cannot see the screen.
+#[derive(Debug, Clone)]
+pub struct Screenshot {
+    /// The PNG file to write.
+    pub path: PathBuf,
+    /// Is told how it went.
+    pub done: Sender<Result<(), String>>,
+}
+
+/// A picture that is going to be taken.
+struct Camera {
+    screenshot: Screenshot,
+    started: Instant,
+    /// When there was something to see.
+    ready: Option<Instant>,
+    asked: Option<Receiver<Result<(), String>>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -177,6 +202,7 @@ pub struct App {
     closing: bool,
     board_time: Option<SystemTime>,
     last_look: Instant,
+    camera: Option<Camera>,
 }
 
 fn factor(decibels: f32) -> f32 {
@@ -228,6 +254,12 @@ impl App {
             closing: false,
             board_time: None,
             last_look: Instant::now(),
+            camera: options.screenshot.map(|screenshot| Camera {
+                screenshot,
+                started: Instant::now(),
+                ready: None,
+                asked: None,
+            }),
             settings,
         };
         app.audio = AudioSettings {
@@ -462,6 +494,7 @@ impl App {
             self.last_look = Instant::now();
             self.look_at_disk();
         }
+        self.take_picture(ctx);
         if ctx.input(|i| i.viewport().close_requested()) && !self.closing {
             if self.document.is_dirty() {
                 ctx.send_viewport_cmd(ViewportCommand::CancelClose);
@@ -472,6 +505,42 @@ impl App {
         }
         // Everything on the screen is alive.
         ctx.request_repaint_after(FRAME);
+    }
+
+    /// Takes a picture of the window once the firmware runs, or cannot run.
+    fn take_picture(&mut self, ctx: &Context) {
+        let Some(camera) = &mut self.camera else {
+            return;
+        };
+        if let Some(asked) = &camera.asked {
+            let result = asked.try_recv().ok();
+            let late = camera.started.elapsed() > PATIENCE + Duration::from_secs(10);
+            let late = late.then(|| Err("the window could not be drawn".to_owned()));
+            if let Some(result) = result.or(late) {
+                let _ = camera.screenshot.done.send(result);
+                self.camera = None;
+                self.go(ctx, Next::Close);
+            }
+            return;
+        }
+        let build = self.bench.as_ref().map(|b| b.live.firmware.status().build);
+        let is_settled = !matches!(build, Some(BuildState::Waiting | BuildState::Building));
+        if camera.ready.is_none() && (is_settled || camera.started.elapsed() > PATIENCE) {
+            camera.ready = Some(Instant::now());
+            if build != Some(BuildState::Current) {
+                self.lower = Lower::Problems;
+            }
+        }
+        if camera.ready.is_some_and(|r| r.elapsed() > TIME_FOR_PICTURE) {
+            let (send, asked) = channel();
+            let path = camera.screenshot.path.clone();
+            let save = move |image: Arc<egui::ColorImage>| {
+                let [width, height] = image.resolution();
+                let _ = send.send(save_png(&path, width, height, image.as_raw()));
+            };
+            camera.asked = Some(asked);
+            ctx.send_viewport_cmd(ViewportCommand::Screenshot(ScreenshotCallback::new(save)));
+        }
     }
 
     /// Starts the project's firmware as soon as there is a board for it.
@@ -563,8 +632,8 @@ impl App {
     fn new_project(&mut self, ctx: &Context) {
         let dialog = rfd::FileDialog::new().set_title("Choose an empty folder for the project");
         if let Some(folder) = dialog.pick_folder() {
-            match project::create(&folder) {
-                Ok(()) => self.proceed(ctx, Next::Open(folder)),
+            match new_project(&folder) {
+                Ok(_) => self.proceed(ctx, Next::Open(folder)),
                 Err(error) => self.complain(error),
             }
         }

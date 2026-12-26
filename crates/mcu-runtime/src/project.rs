@@ -4,18 +4,32 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use schemars::JsonSchema;
 use serde::Deserialize;
 
 /// Optional settings in `daisybench.json`, next to the source code. Paths are
 /// relative to that folder.
-#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, default)]
 pub struct ProjectConfig {
-    /// The board this firmware is for.
+    /// Where the JSON Schema for this file is. For editors only.
+    #[serde(rename = "$schema")]
+    pub schema: Option<String>,
+    /// The `board.json` this firmware is for.
     pub board: Option<PathBuf>,
+    /// More folders with headers. The project's own is always searched.
     pub include_dirs: Vec<PathBuf>,
     /// `NAME` or `NAME=value`.
     pub defines: Vec<String>,
+}
+
+impl ProjectConfig {
+    /// JSON Schema for `daisybench.json`, committed as
+    /// `schemas/daisybench.schema.json`.
+    pub fn json_schema() -> String {
+        let schema = schemars::schema_for!(Self);
+        serde_json::to_string_pretty(&schema).expect("schema serialises to JSON") + "\n"
+    }
 }
 
 #[derive(Debug, thiserror::Error)]

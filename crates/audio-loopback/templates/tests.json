@@ -1,0 +1,19 @@
+{
+  "tests": [
+    {
+      "name": "the knob halfway lets half of the level through",
+      "input": { "sine": { "hz": 1000, "level": 0.5 } },
+      "controls": { "RV1": 0.5 },
+      "checks": [
+        { "measure": "peak_db", "from": 0.2, "min": -12.2, "max": -11.9 },
+        { "measure": "frequency", "from": 0.2, "min": 999, "max": 1001 }
+      ]
+    },
+    {
+      "name": "the knob all the way down is as good as silent",
+      "input": { "sine": { "hz": 1000, "level": 0.5 } },
+      "controls": { "RV1": 0 },
+      "checks": [{ "measure": "peak_db", "from": 0.2, "max": -60 }]
+    }
+  ]
+}

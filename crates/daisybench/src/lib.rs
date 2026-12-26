@@ -7,11 +7,10 @@ pub mod canvas;
 pub mod document;
 pub mod footprint;
 pub mod keyboard;
-pub mod project;
 pub mod scope;
 pub mod settings;
 pub mod side;
 pub mod telemetry;
 pub mod theme;
 
-pub use app::{App, Lower, Options};
+pub use app::{App, Lower, Options, Screenshot};

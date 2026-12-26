@@ -3,12 +3,13 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use board_core::ValidatedBoard;
+use board_core::resolve::Owner;
+use board_core::{PinMode, Pull, ValidatedBoard};
 use mcu_runtime::{
     AudioFormat, ClockMode, Fault, LoadError, LogSource, MainState, McuIo, MidiPort, PinMismatch,
-    compare_pins, start,
+    PinUse, compare_pins, start,
 };
-use sim_devices::{Automation, Workbench};
+use sim_devices::{Automation, Panel, Workbench};
 
 use crate::signal::{Signal, SignalError};
 use crate::{DisplayFrame, Frame};
@@ -52,6 +53,18 @@ pub enum RenderError {
     NoAudio,
 }
 
+/// A pin that the firmware has set up.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PinState {
+    pub pin: String,
+    /// What the board calls it.
+    pub label: Option<String>,
+    pub mode: PinMode,
+    pub pull: Pull,
+    /// For PWM, the average.
+    pub volts: Option<f64>,
+}
+
 /// The result of a run.
 #[derive(Debug, Clone)]
 pub struct Rendered {
@@ -72,6 +85,12 @@ pub struct Rendered {
     pub leds: Vec<(String, Vec<f32>)>,
     /// What each display showed at the end.
     pub displays: Vec<(String, DisplayFrame)>,
+    /// Positions of the controls at the end.
+    pub controls: Vec<(String, f64)>,
+    /// Voltages of the nets at the end, where something determines them.
+    pub nets: Vec<(String, Option<f64>)>,
+    /// The pins that the firmware used at the end.
+    pub pins: Vec<PinState>,
     /// Time this computer spent in the audio callback, as a fraction of real
     /// time. Says nothing about the microcontroller.
     pub load: f64,
@@ -81,6 +100,27 @@ impl Rendered {
     pub fn channel(&self, index: usize) -> Vec<f32> {
         self.output.iter().map(|f| f[index]).collect()
     }
+}
+
+fn pin_states(board: &ValidatedBoard, io: &McuIo, panel: &Panel) -> Vec<PinState> {
+    let board = board.board();
+    let pins = board.mcu_pins().filter_map(|(index, pin, config)| {
+        let number = board.profile().gpio_number(index)?;
+        let (PinUse::Mode(mode), pull) = io.pin_use(number) else {
+            return None;
+        };
+        let net = board.net_of(Owner::Mcu, index);
+        Some(PinState {
+            pin: pin.name.clone(),
+            label: config.and_then(|c| c.label.clone()),
+            mode,
+            pull,
+            volts: net
+                .and_then(|n| panel.net_volts(n))
+                .or_else(|| io.pin_volts(number)),
+        })
+    });
+    pins.collect()
 }
 
 /// Starts the firmware from reset and runs it for `scenario.seconds` of audio.
@@ -183,6 +223,15 @@ pub fn render(dll: &Path, scenario: &Scenario) -> Result<Rendered, RenderError> 
             .displays()
             .map(|(name, display)| (name.to_owned(), display.frame()))
             .collect(),
+        controls: panel
+            .controls()
+            .enumerate()
+            .map(|(index, control)| (control.name.clone(), panel.value(index)))
+            .collect(),
+        nets: (scenario.board.board().board().nets.iter().enumerate())
+            .map(|(index, net)| (net.name.clone(), panel.net_volts(index)))
+            .collect(),
+        pins: pin_states(scenario.board, &io, &panel),
         load: if scenario.seconds > 0.0 {
             busy.as_secs_f64() / scenario.seconds
         } else {

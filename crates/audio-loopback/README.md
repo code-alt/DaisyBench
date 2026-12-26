@@ -24,7 +24,29 @@ cargo run --release -p audio-loopback --bin daisybench-test -- render firmware\e
 ```
 
 The exit status is 0 if everything passed, 1 if a test failed and 2 if nothing
-could be run.
+could be run. With `--json`, errors are printed as JSON, too, with file and line for
+those of the compiler.
+
+## Seeing what the firmware does
+
+`inspect` runs the firmware once, without the window and without a sound, and
+prints levels, pitch, LED currents, voltages, pins, printed text, MIDI and what is
+on the displays:
+
+```powershell
+cargo run --release -p audio-loopback --bin daisybench-test -- inspect firmware\expression_delay --set EXP1=1 --input sine:220 --seconds 2
+
+# What one of the tests does, with the sound and pictures of the displays in "out"
+cargo run --release -p audio-loopback --bin daisybench-test -- inspect firmware\expression_delay --test "toe down" --save out --json
+
+# Notes for the firmware: seconds, then bytes in hexadecimal
+cargo run --release -p audio-loopback --bin daisybench-test -- inspect firmware\expression_delay --midi "0.1 b0 0b 7f"
+```
+
+Voltages are those at the end of the run. Nets that carry audio show their average,
+which is 0 V.
+
+`new <folder>` starts a project, the same as File > New project in the window.
 
 ## Live
 
@@ -111,7 +133,8 @@ cargo test -p audio-loopback --test virtual_midi -- --ignored
 }
 ```
 
-Only `name` is required. See [sim-devices](../sim-devices/README.md) for controls
+Only `name` is required. For completion in your editor, add a `"$schema"` entry
+that points to `schemas/tests.schema.json`. See [sim-devices](../sim-devices/README.md) for controls
 and automation.
 
 - **Inputs:** `"silence"`, `impulse` (`at`, `level`), `sine` (`hz`, `level`,

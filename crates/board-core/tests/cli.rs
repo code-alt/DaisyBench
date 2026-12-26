@@ -55,6 +55,7 @@ fn faulty_board_exits_with_1_and_reports_json() {
     std::fs::remove_file(&path).unwrap();
     assert_eq!(output.status.code(), Some(1));
     let report: serde_json::Value = serde_json::from_str(&stdout(&output)).unwrap();
+    assert_eq!(report["passed"], false);
     let violations = report["violations"].as_array().unwrap();
     let pins: Vec<_> = violations
         .iter()
@@ -95,6 +96,16 @@ fn problems_running_exit_with_2() {
     let output = board_check(&["check", "no-such-file.json"]);
     assert_eq!(output.status.code(), Some(2));
     assert!(stderr(&output).contains("no-such-file.json"));
+    let output = board_check(&["check", "no-such-file.json", "--json"]);
+    assert_eq!(output.status.code(), Some(2));
+    let report: serde_json::Value = serde_json::from_str(&stdout(&output)).unwrap();
+    assert_eq!(report["passed"], false);
+    assert!(
+        report["error"]
+            .as_str()
+            .unwrap()
+            .contains("no-such-file.json")
+    );
 }
 
 #[test]

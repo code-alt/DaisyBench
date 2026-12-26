@@ -21,6 +21,7 @@ hound = "3.5"
 libloading = "0.9"
 mcu-runtime = { path = "crates/mcu-runtime" }
 midir = "0.11"
+png = "0.18"
 proptest = "1"
 realfft = "3.5"
 rfd = "0.18"

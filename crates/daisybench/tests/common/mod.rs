@@ -19,6 +19,8 @@ pub fn repository() -> PathBuf {
     std::path::absolute(Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")).unwrap()
 }
 
+/// The graphics card is only used once a test asks for a picture. Creating a
+/// device for each of many parallel tests crashes some drivers now and then.
 pub fn open(options: Options, size: Vec2) -> Window {
     let options = Options {
         silent: true,
@@ -28,7 +30,6 @@ pub fn open(options: Options, size: Vec2) -> Window {
         .with_size(size)
         .with_pixels_per_point(1.0)
         .with_step_dt(1.0 / 60.0)
-        .wgpu()
         .build_eframe(|cc| App::new(&cc.egui_ctx, options))
 }
 

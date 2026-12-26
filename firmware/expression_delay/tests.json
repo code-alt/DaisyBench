@@ -1,4 +1,5 @@
 {
+  "$schema": "../../schemas/tests.schema.json",
   "tests": [
     {
       "name": "heel down plays scene A: 120 ms echoes",

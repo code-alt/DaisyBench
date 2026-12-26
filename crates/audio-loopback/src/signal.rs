@@ -3,6 +3,7 @@
 use std::f64::consts::TAU;
 use std::path::{Path, PathBuf};
 
+use schemars::JsonSchema;
 use serde::Deserialize;
 
 use crate::Frame;
@@ -10,7 +11,7 @@ use crate::wav::{WavError, read_wav};
 
 /// What goes into the firmware's audio input. Levels are linear, with 1 as full
 /// scale; times are in seconds.
-#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Signal {
     #[default]

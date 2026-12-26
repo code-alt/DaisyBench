@@ -17,6 +17,9 @@ cargo run --release -p daisybench -- C:\synths\my-delay
 
 # Without opening an audio device
 cargo run --release -p daisybench -- firmware\expression_delay --silent
+
+# A picture of the window, for documentation or for an AI that cannot see it
+cargo run --release -p daisybench -- firmware\expression_delay --screenshot board.png
 ```
 
 The program is `target\release\daisybench.exe`. It needs Visual Studio's C++
@@ -25,8 +28,9 @@ compiler to build firmware, like the rest of the repository.
 ## A first project
 
 1. File > New project, and choose an empty folder. It gets a `main.cpp` with a
-   volume knob, a `board.json`, a `daisybench.json` that names the board, and a
-   `Makefile` for the real hardware.
+   volume knob, a `board.json`, a `daisybench.json` that names the board, a
+   `tests.json` with two tests, a `Makefile` for the real hardware, and an
+   `AGENTS.md` with instructions for AI coding tools.
 2. "Audio and MIDI" > Input > Test tone, and turn the knob on the board.
 3. Open `main.cpp` in your editor, change something and save. The firmware is
    rebuilt and crossfaded in while the sound continues. If it does not compile,
