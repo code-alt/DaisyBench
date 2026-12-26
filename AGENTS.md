@@ -19,7 +19,7 @@ means that the board or firmware has a problem, 2 that nothing could be run.
 ## Make something
 
 1. `daisybench-test new C:\path\to\my-synth` starts a project: a volume knob that
-   works. Projects can be anywhere. `firmware\expression_delay` is a larger
+   works, or with `--bare` only the Daisy. Projects can be anywhere. `firmware\expression_delay` is a larger
    example, with its board in `boards\expression_delay.json`.
 2. Edit `board.json`, then run `board-check check board.json --json` until it
    passes. Each violation says which pins and nets are concerned.

@@ -4,12 +4,14 @@
 
 mod common;
 
+use audio_loopback::NewProject;
 use common::{
     SIZE, Window, choose, click, demo, double_click, open, pass, place, repository, run_project,
-    wire,
+    wait_for_firmware, wire,
 };
-use daisybench::{Lower, Options};
-use eframe::egui::{Role, vec2};
+use daisybench::settings::Settings;
+use daisybench::{Left, Lower, Options};
+use eframe::egui::{Event, Key, Modifiers, Role, vec2};
 use egui_kittest::kittest::Queryable;
 
 fn save(window: &mut Window, name: &str) {
@@ -89,11 +91,42 @@ fn take_pictures_of_trouble() {
 #[test]
 #[ignore = "makes pictures for people"]
 fn take_more_pictures() {
-    let mut window = open(Options::default(), SIZE);
-    save(&mut window, "empty");
     let folder = tempfile::tempdir().unwrap();
+    let settings = Settings {
+        projects_folder: Some(folder.path().to_owned()),
+        ..Default::default()
+    };
+    let path = folder.path().join("settings.json");
+    settings.save(&path).unwrap();
+    let options = Options {
+        settings: Some(path),
+        ..Default::default()
+    };
+    let mut window = open(options, SIZE);
+    save(&mut window, "empty");
+    window.state_mut().show_left(Left::Files);
+    save(&mut window, "no files");
+    click(&mut window, "New project…");
+    save(&mut window, "new project");
+    window.event(Event::Text("a/b".to_owned()));
+    save(&mut window, "new project with a problem");
+    window.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    window.step();
+    window.event(Event::Text("Drone".to_owned()));
+    window.step();
+    window.key_press(Key::Enter);
+    wait_for_firmware(&mut window);
+    window
+        .get_by_role_and_label(Role::TreeItem, ".vscode")
+        .click();
+    pass(&mut window, 0.1);
+    window
+        .get_by_role_and_label(Role::TreeItem, "board.json")
+        .click_secondary();
+    save(&mut window, "files");
+
     let project = folder.path().join("My synth");
-    audio_loopback::new_project(&project).unwrap();
+    NewProject::default().create(&project).unwrap();
     let mut window = run_project(&project, vec2(1000.0, 640.0));
     pass(&mut window, 1.0);
     save(&mut window, "small");

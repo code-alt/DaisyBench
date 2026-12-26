@@ -15,7 +15,7 @@ mod signal;
 mod suite;
 mod wav;
 
-pub use new_project::new_project;
+pub use new_project::{NewProject, Starter, name_problem, update_home};
 pub use picture::{save_display, save_png};
 pub use render::{MidiMessage, PinState, RenderError, Rendered, Scenario, render};
 pub use signal::{Signal, SignalError};

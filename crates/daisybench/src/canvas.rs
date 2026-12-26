@@ -666,7 +666,8 @@ impl Canvas {
     // --- Keyboard ------------------------------------------------------------
 
     fn keys(&mut self, ui: &Ui, document: &Document, wires: &[Wire], actions: &mut Vec<Action>) {
-        let typing = ui.ctx().egui_wants_keyboard_input();
+        let in_dialog = ui.memory(|m| m.top_modal_layer().is_some());
+        let typing = in_dialog || ui.ctx().egui_wants_keyboard_input();
         let pressed = |key| !typing && ui.input(|i| i.key_pressed(key) && i.modifiers.is_none());
         let delete = pressed(Key::Delete) || pressed(Key::Backspace) || self.delete;
         let (rotate, escape) = (pressed(Key::R), pressed(Key::Escape));

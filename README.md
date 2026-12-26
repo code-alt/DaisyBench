@@ -35,6 +35,9 @@ The first time, it opens the demo and plays it through the default output at
 "Audio and MIDI". The [daisybench README](crates/daisybench/README.md) explains
 the window.
 
+File > New project starts one of your own, with a working volume knob or with
+nothing but the Daisy. The Files tab lists its files and opens them in your editor.
+
 ## Let an AI build it
 
 Open this folder, or a project of yours, in an AI coding tool that can run commands

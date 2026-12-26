@@ -98,6 +98,11 @@ impl Project {
         }
     }
 
+    /// The source file, if the project is only that.
+    pub fn single_file(&self) -> Option<&Path> {
+        self.path.is_file().then_some(&self.path)
+    }
+
     pub fn config(&self) -> &ProjectConfig {
         &self.config
     }

@@ -27,20 +27,47 @@ compiler to build firmware, like the rest of the repository.
 
 ## A first project
 
-1. File > New project, and choose an empty folder. It gets a `main.cpp` with a
-   volume knob, a `board.json`, a `daisybench.json` that names the board, a
-   `tests.json` with two tests, a `Makefile` for the real hardware, and an
-   `AGENTS.md` with instructions for AI coding tools.
+1. File > New project (Ctrl+N). Give it a name, and choose what it starts with:
+   - Starter parts: audio in and out, and a volume knob that works.
+   - Bare board: only the Daisy and its supply, with firmware that is silent.
+
+   Every project has a `main.cpp`, a `board.json`, and a `daisybench.json` that
+   names the board. The rest is up to you: tests, a guide for AI tools
+   (`AGENTS.md`), code completion for VS Code, a `Makefile` for the real hardware,
+   and a `.gitignore`.
 2. "Audio and MIDI" > Input > Test tone, and turn the knob on the board.
-3. Open `main.cpp` in your editor, change something and save. The firmware is
-   rebuilt and crossfaded in while the sound continues. If it does not compile,
-   the last version keeps playing and the errors are listed under Problems.
+3. Double-click `main.cpp` in the Files tab, change something in your editor and
+   save. The firmware is rebuilt and crossfaded in while the sound continues. If it
+   does not compile, the last version keeps playing and the errors are listed under
+   Problems.
+
+## Files
+
+The Files tab on the left lists the project's files and follows changes on disk.
+DaisyBench has no text editor; it opens files in your programs:
+
+| To | Do this |
+| --- | --- |
+| Open a file | Double-click it |
+| Use another program, see it in the Explorer, copy its path | Right-click it |
+| Open the whole project in the editor | Edit project |
+| Go to a compiler error | Click it under Problems |
+| Change the editor | The list at the bottom |
+
+Code and text open in the program Windows uses for `.cpp` files, unless you choose
+another. If there is none, DaisyBench looks for VS Code and other common editors,
+and otherwise Windows asks. Everything else opens as it does in the Explorer.
+Programs are never run, only shown there.
+
+The guide for AI tools and the settings for VS Code contain the path of DaisyBench on
+your PC. If a project comes from another PC, or DaisyBench has moved, the path is
+corrected when you open the project here.
 
 ## The board
 
 | To | Do this |
 | --- | --- |
-| Add a part | Click it in the list on the left |
+| Add a part | Click it in the Parts tab on the left |
 | Connect pins | Drag from one to the other |
 | Move or turn a part | Drag it by its body; press R |
 | See or change properties | Click a part, a pin or a wire |
@@ -49,6 +76,7 @@ compiler to build firmware, like the rest of the repository.
 | Press a button | Hold the mouse on it; right-click to keep it down |
 | Move around | Drag the background, zoom with the wheel |
 | Undo, redo, save | Ctrl+Z, Ctrl+Y, Ctrl+S |
+| Start or open a project | Ctrl+N, Ctrl+O |
 
 Supply pins show a symbol instead of a wire. The board is checked after every
 change. While it has errors, the last board without errors keeps running, so a
@@ -88,13 +116,17 @@ View > Lock the board leaves only the controls movable.
 | `document.rs` | the board being edited, with undo and checks |
 | `canvas.rs`, `canvas/` | drawing and operating the board |
 | `footprint.rs` | sizes and pin positions of parts |
-| `side.rs` | the panels on the left and right |
+| `side.rs` | the list of parts and the panel on the right |
+| `wizard.rs` | the dialog for a new project |
+| `files.rs`, `editor.rs` | the list of files, and opening them in other programs |
 | `scope.rs`, `keyboard.rs` | the instruments |
 | `bench.rs` | the running simulation |
 | `telemetry.rs` | recent audio and recordings, on a thread of its own |
 
 `tests/ui.rs` operates the whole window without showing it: it turns knobs,
-draws wires, breaks and repairs firmware, and checks what happens. For pictures
+draws wires, breaks and repairs firmware, and checks what happens.
+`tests/projects.rs` does the same for projects and their files, without starting
+other programs. For pictures
 of every view, in `target/shots`:
 
 ```powershell

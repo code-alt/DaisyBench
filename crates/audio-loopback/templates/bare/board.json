@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "name": "PROJECT_NAME",
+  "mcu": {
+    "ref": "U1",
+    "profile": "daisy_seed",
+    "pins": {},
+    "placement": { "x": 20, "y": 15 }
+  },
+  "components": [],
+  "nets": [
+    { "name": "GND", "rail_volts": 0, "pins": ["U1.DGND", "U1.AGND"] },
+    { "name": "VIN_9V", "rail_volts": 9, "pins": ["U1.VIN"] }
+  ]
+}

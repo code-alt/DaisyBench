@@ -7,7 +7,8 @@ use std::process::ExitCode;
 
 use audio_loopback::analysis::{decibels, peak, rms};
 use audio_loopback::{
-    Outcome, Rendered, Signal, Suite, TestCase, load_board, new_project, read_wav, write_wav,
+    NewProject, Outcome, Rendered, Signal, Starter, Suite, TestCase, load_board, read_wav,
+    write_wav,
 };
 use mcu_runtime::{BuildError, Diagnostic, DiagnosticLevel, Project, ProjectConfig, Toolchain};
 use serde_json::{Value, json};
@@ -23,7 +24,7 @@ Usage:
                                                    pins, printed text and MIDI
   daisybench-test render <project> --in <wav> --out <wav> [options]
                                                    process a file
-  daisybench-test new <folder>                     start a project
+  daisybench-test new <folder> [options]           start a project
   daisybench-test schema tests|project             print the JSON Schema of tests.json
                                                    or daisybench.json
 
@@ -34,6 +35,11 @@ Options:
   --board <file>          use another board.json
   --json                  print the result as JSON, also if there is an error
   -h, --help              show this help
+
+For new:
+  --bare                  only the Daisy, without the volume knob and the jacks
+  --without <list>        leave out some of tests, guide (AGENTS.md), completion (for
+                          VS Code), makefile and gitignore, separated by commas
 
 For tests:
   --filter <text>         run only tests whose name contains the text
@@ -85,6 +91,8 @@ struct Options {
     signal: Option<Signal>,
     midi: Vec<audio_loopback::MidiInput>,
     test: Option<String>,
+    // For `new`.
+    new: NewProject,
     // For `render`.
     input: Option<PathBuf>,
     output: Option<PathBuf>,
@@ -117,6 +125,7 @@ fn parse(arguments: impl Iterator<Item = String>) -> Result<Options, String> {
             "--set" => &[Task::Inspect, Task::Render],
             "--seconds" | "--input" | "--midi" | "--midi-din" | "--test" => &[Task::Inspect],
             "--in" | "--out" | "--tail" => &[Task::Render],
+            "--bare" | "--without" => &[Task::New],
             _ if argument.starts_with('-') => return Err(format!("unknown option {argument}")),
             _ if subject.is_none() => {
                 subject = Some(argument);
@@ -129,6 +138,10 @@ fn parse(arguments: impl Iterator<Item = String>) -> Result<Options, String> {
         }
         if argument == "--json" {
             options.json = true;
+            continue;
+        }
+        if argument == "--bare" {
+            options.new.starter = Starter::Bare;
             continue;
         }
         let value = arguments
@@ -158,6 +171,19 @@ fn parse(arguments: impl Iterator<Item = String>) -> Result<Options, String> {
             "--in" => options.input = Some(value.into()),
             "--out" => options.output = Some(value.into()),
             "--tail" => options.tail = Some(number(0.0)?),
+            "--without" => {
+                for part in value.split(',') {
+                    let new = &mut options.new;
+                    *match part.trim() {
+                        "tests" => &mut new.tests,
+                        "guide" => &mut new.guide,
+                        "completion" => &mut new.completion,
+                        "makefile" => &mut new.makefile,
+                        "gitignore" => &mut new.gitignore,
+                        other => return Err(format!("--without: there is no part {other:?}")),
+                    } = false;
+                }
+            }
             _ => unreachable!("only known options get here"),
         }
     }
@@ -255,7 +281,7 @@ fn finite(level: f64) -> Option<f64> {
 
 fn start_project(options: &Options) -> Result<bool, AnyError> {
     let folder = std::path::absolute(&options.subject)?;
-    let files = new_project(&folder)?;
+    let files = options.new.create(&folder)?;
     if options.json {
         print_json(&json!({ "passed": true, "folder": folder, "files": files }));
     } else {

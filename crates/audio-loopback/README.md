@@ -46,7 +46,11 @@ cargo run --release -p audio-loopback --bin daisybench-test -- inspect firmware\
 Voltages are those at the end of the run. Nets that carry audio show their average,
 which is 0 V.
 
-`new <folder>` starts a project, the same as File > New project in the window.
+`new <folder>` starts a project, the same as File > New project in the window. It
+has a working volume knob; with `--bare`, only the Daisy and its supply.
+`--without tests,guide,completion,makefile,gitignore` leaves out what you name.
+`AGENTS.md` and the settings for VS Code get the path of DaisyBench on the PC where
+the command runs.
 
 ## Live
 

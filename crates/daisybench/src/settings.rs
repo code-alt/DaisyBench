@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
+use audio_loopback::NewProject;
 use audio_loopback::live::{MidiSettings, Output};
 use mcu_runtime::MidiPort;
 use serde::{Deserialize, Serialize};
@@ -19,6 +20,11 @@ pub struct Settings {
     pub midi_output: Option<String>,
     /// The firmware receives on its serial port instead of USB.
     pub midi_serial: bool,
+    /// Program for source code, unless it is the one that Windows uses.
+    pub editor: Option<PathBuf>,
+    /// Where the last new project was put, and what it was given.
+    pub projects_folder: Option<PathBuf>,
+    pub new_project: NewProject,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -40,6 +46,9 @@ impl Default for Settings {
             midi_input: None,
             midi_output: None,
             midi_serial: false,
+            editor: None,
+            projects_folder: None,
+            new_project: NewProject::default(),
         }
     }
 }

@@ -4,6 +4,7 @@ mod common;
 
 use std::time::Duration;
 
+use audio_loopback::NewProject;
 use audio_loopback::analysis::strongest_frequency;
 use audio_loopback::live::Clip;
 use common::{
@@ -115,7 +116,7 @@ fn the_demo_can_be_played() {
 fn a_board_can_be_built_and_repaired() {
     let folder = tempfile::tempdir().unwrap();
     let project = folder.path().join("synth");
-    audio_loopback::new_project(&project).unwrap();
+    NewProject::default().create(&project).unwrap();
     let mut window = run_project(&project, SIZE);
     let before = nets(&window);
 
@@ -242,7 +243,7 @@ fn a_locked_board_can_only_be_played() {
 fn firmware_is_replaced_when_it_is_saved() {
     let folder = tempfile::tempdir().unwrap();
     let project = folder.path().join("synth");
-    audio_loopback::new_project(&project).unwrap();
+    NewProject::default().create(&project).unwrap();
     let mut window = run_project(&project, SIZE);
     let source = project.join("main.cpp");
     let code = std::fs::read_to_string(&source).unwrap();
@@ -428,7 +429,7 @@ fn a_board_from_kicad_replaces_this_one() {
 fn nothing_is_lost_without_asking() {
     let folder = tempfile::tempdir().unwrap();
     let project = folder.path().join("synth");
-    audio_loopback::new_project(&project).unwrap();
+    NewProject::default().create(&project).unwrap();
     let mut window = run_project(&project, SIZE);
     click(&mut window, "Capacitor");
     click(&mut window, "File");

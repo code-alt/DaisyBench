@@ -3,6 +3,8 @@
 use std::path::Path;
 use std::process::{Command, Output};
 
+use audio_loopback::NewProject;
+
 fn daisybench(folder: &Path, arguments: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_daisybench"))
         .args(arguments)
@@ -37,7 +39,7 @@ fn it_talks_to_the_console() {
 fn it_takes_pictures() {
     let dir = tempfile::tempdir().unwrap();
     let project = dir.path().join("synth");
-    audio_loopback::new_project(&project).unwrap();
+    NewProject::default().create(&project).unwrap();
     let output = daisybench(&project, &[".", "--screenshot", "board.png"]);
     let text = String::from_utf8_lossy(&output.stderr);
     assert_eq!(output.status.code(), Some(0), "{text}");

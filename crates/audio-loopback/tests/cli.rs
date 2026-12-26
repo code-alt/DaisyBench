@@ -165,6 +165,8 @@ fn mistakes_exit_with_status_2() {
         ),
         (&["new"], "no folder given"),
         (&["new", "."], "already contains main.cpp"),
+        (&["new", "a", "--without", "tests,glue"], "no part \"glue\""),
+        (&[".", "--bare"], "--bare does not apply here"),
         (
             &["render", ".", "--in", "a", "--out", "b", "--set", "RV1"],
             "CONTROL=NUMBER",
@@ -342,6 +344,59 @@ fn projects_can_be_started() {
     let (output, text) = run(folder, &["."]);
     assert_eq!(output.status.code(), Some(0), "{text}");
     assert!(text.contains("8 passed, 0 failed"), "{text}");
+
+    let arguments = [
+        "new",
+        "bare",
+        "--bare",
+        "--without",
+        "guide,completion",
+        "--json",
+    ];
+    let (output, text) = run(dir.path(), &arguments);
+    assert_eq!(output.status.code(), Some(0), "{text}");
+    let files = &json(&output)["files"];
+    assert_eq!(files.as_array().unwrap().len(), 6, "{files}");
+    let (output, text) = run(&dir.path().join("bare"), &["."]);
+    assert_eq!(output.status.code(), Some(0), "{text}");
+}
+
+/// Paths in a new project have to be those of the computer it is made on, not of
+/// the one where the program was built.
+#[test]
+fn it_finds_itself_on_another_computer() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("Someone Else").join("Bench");
+    let tools = home.join("target/release");
+    fs::create_dir_all(&tools).unwrap();
+    let program = tools.join("daisybench-test.exe");
+    fs::copy(env!("CARGO_BIN_EXE_daisybench-test"), &program).unwrap();
+    let marker = "firmware/shim/include/daisybench_abi.h";
+    let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    fs::create_dir_all(home.join(marker).parent().unwrap()).unwrap();
+    fs::copy(repository.join(marker), home.join(marker)).unwrap();
+
+    let output = Command::new(&program)
+        .args(["new", "synth"])
+        .current_dir(dir.path())
+        .env_remove("DAISYBENCH_HOME")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    let builder = std::path::absolute(&repository).unwrap();
+    let builder = builder.display().to_string();
+    for (file, home) in [
+        ("AGENTS.md", home.display().to_string()),
+        (
+            ".vscode/c_cpp_properties.json",
+            home.display().to_string().replace('\\', "/"),
+        ),
+    ] {
+        let text = fs::read_to_string(dir.path().join("synth").join(file)).unwrap();
+        assert!(text.contains(&home), "{text}");
+        assert!(!text.contains(&builder), "{text}");
+        assert!(!text.contains(&builder.replace('\\', "/")), "{text}");
+    }
 }
 
 #[test]

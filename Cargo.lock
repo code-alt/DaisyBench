@@ -444,6 +444,7 @@ version = "0.1.0"
 dependencies = [
  "board-core",
  "cpal",
+ "find-msvc-tools",
  "hound",
  "mcu-runtime",
  "midir",

@@ -1,6 +1,6 @@
 //! The window and everything in it.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::Ordering::Relaxed;
@@ -12,9 +12,9 @@ use audio_loopback::live::{
     AudioSettings, Clip, DeviceInfo, Devices, Input, InputChannels, MidiPorts, Output,
     audio_devices, midi_ports,
 };
-use audio_loopback::{Signal, new_project, save_png};
+use audio_loopback::{Signal, save_png, update_home};
 use board_core::kicad::import_netlist;
-use board_core::{PinRef, Severity};
+use board_core::{PartKind, PinRef, Severity};
 use eframe::egui::{
     self, Align, CentralPanel, Color32, ComboBox, Context, Key, KeyboardShortcut, Layout, Modal,
     Modifiers, Panel, Rect, RichText, ScreenshotCallback, ScrollArea, Sense, Slider, Ui,
@@ -25,11 +25,14 @@ use mcu_runtime::{BuildState, LogLine, LogSource, Project, Toolchain};
 use crate::bench::Bench;
 use crate::canvas::{Canvas, Selection, paint_screen};
 use crate::document::{Document, at};
+use crate::editor::{self, Editor, Editors, Launch};
+use crate::files::{self, Action, Contents, Files};
 use crate::keyboard::Keyboard;
 use crate::scope::{PinScope, Scope, Spectrum};
 use crate::settings::{OutputChoice, Settings};
 use crate::side::{Side, palette};
 use crate::theme;
+use crate::wizard::{Outcome, Wizard};
 
 const FRAME: Duration = Duration::from_millis(16);
 const DISK_INTERVAL: Duration = Duration::from_secs(1);
@@ -45,6 +48,7 @@ const ROOM_FOR_METERS: f32 = 640.0;
 /// The volume slider's lowest position is silence.
 const QUIETEST_DB: f32 = -60.0;
 
+const NEW: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::N);
 const SAVE: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::S);
 const OPEN: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::O);
 const UNDO: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::Z);
@@ -64,6 +68,8 @@ pub struct Options {
     pub silent: bool,
     /// Take a picture of the window and close it.
     pub screenshot: Option<Screenshot>,
+    /// Receives what would be started in other programs, for tests.
+    pub launches: Option<Sender<Launch>>,
 }
 
 /// For programs that cannot see the screen.
@@ -92,6 +98,13 @@ pub enum Lower {
     Midi,
     Problems,
     Log,
+}
+
+/// What the panel on the left shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Left {
+    Parts,
+    Files,
 }
 
 /// What goes into the firmware's audio input.
@@ -165,6 +178,12 @@ pub struct App {
     document: Document,
     canvas: Canvas,
     side: Side,
+    left: Left,
+    files: Files,
+    editors: Editors,
+    launches: Option<Sender<Launch>>,
+    /// The dialog for a new project, while it is open.
+    wizard: Option<Wizard>,
     scope: Scope,
     spectrum: Spectrum,
     pin_scope: PinScope,
@@ -222,6 +241,11 @@ impl App {
             document: Document::default(),
             canvas: Canvas::default(),
             side: Side::default(),
+            left: Left::Parts,
+            files: Files::default(),
+            editors: Editors::find(),
+            launches: options.launches,
+            wizard: None,
             scope: Scope::default(),
             spectrum: Spectrum::default(),
             pin_scope: PinScope::default(),
@@ -298,6 +322,14 @@ impl App {
         self.lower = lower;
     }
 
+    pub fn show_left(&mut self, left: Left) {
+        self.left = left;
+    }
+
+    pub fn project(&self) -> Option<&Project> {
+        self.project.as_ref()
+    }
+
     fn say(&mut self, text: impl Into<String>) {
         self.message = Some(Message {
             text: text.into(),
@@ -329,10 +361,18 @@ impl App {
         self.settings.project = Some(path.to_owned());
         self.save_settings();
         let board = project.board();
+        let is_folder = project.single_file().is_none();
         self.project = Some(project);
         match board {
             Some(path) => self.open_board(&path),
             None => self.set_document(Document::default()),
+        }
+        if is_folder {
+            match update_home(path) {
+                Ok(true) => self.say("This project now points to DaisyBench on this computer"),
+                Ok(false) => {}
+                Err(error) => self.complain(error),
+            }
         }
     }
 
@@ -459,6 +499,32 @@ impl App {
             }
             Next::Open(path) => self.open_project(&path),
         }
+    }
+
+    // --- Other programs ------------------------------------------------------
+
+    fn launch(&mut self, launch: Launch) {
+        if let Some(launches) = &self.launches {
+            let _ = launches.send(launch);
+        } else if let Err(error) = launch.start() {
+            self.complain(error);
+        }
+    }
+
+    fn editor(&self) -> Option<Editor> {
+        self.editors.choose(self.settings.editor.as_deref())
+    }
+
+    /// The project's folder, unless it is a single file among others.
+    fn project_folder(&self) -> Option<PathBuf> {
+        let project = self.project.as_ref()?;
+        let is_folder = project.single_file().is_none();
+        is_folder.then(|| project.directory().to_owned())
+    }
+
+    fn open_file(&mut self, file: &Path, line: Option<u32>) {
+        let (folder, editor) = (self.project_folder(), self.editor());
+        self.launch(editor::open(file, folder.as_deref(), line, editor.as_ref()));
     }
 
     // --- Every frame ---------------------------------------------------------
@@ -603,7 +669,13 @@ impl App {
     }
 
     fn shortcuts(&mut self, ctx: &Context) {
+        if self.wizard.is_some() || self.pending.is_some() {
+            return;
+        }
         let pressed = |shortcut| ctx.input_mut(|i| i.consume_shortcut(&shortcut));
+        if pressed(NEW) {
+            self.new_project();
+        }
         if pressed(SAVE) {
             self.save_board(false);
         }
@@ -629,13 +701,38 @@ impl App {
         }
     }
 
-    fn new_project(&mut self, ctx: &Context) {
-        let dialog = rfd::FileDialog::new().set_title("Choose an empty folder for the project");
-        if let Some(folder) = dialog.pick_folder() {
-            match new_project(&folder) {
-                Ok(_) => self.proceed(ctx, Next::Open(folder)),
-                Err(error) => self.complain(error),
-            }
+    fn new_project(&mut self) {
+        // Next to the last one, but not among the files of DaisyBench.
+        let last = self.settings.projects_folder.clone();
+        let beside = || {
+            let folder = self.project_folder()?;
+            let home = mcu_runtime::home();
+            let is_ours = home.is_some_and(|h| folder.starts_with(h));
+            (!is_ours).then(|| folder.parent().map(Path::to_owned))?
+        };
+        let location = last.filter(|f| f.is_dir()).or_else(beside);
+        let location = location.or_else(editor::documents).unwrap_or_default();
+        self.wizard = Some(Wizard::new(location, self.settings.new_project.clone()));
+    }
+
+    fn project_dialog(&mut self, ctx: &Context) {
+        let Some(wizard) = &mut self.wizard else {
+            return;
+        };
+        match wizard.show(ctx) {
+            None => {}
+            Some(Outcome::Cancel) => self.wizard = None,
+            Some(Outcome::Create { folder, options }) => match options.create(&folder) {
+                Ok(_) => {
+                    self.wizard = None;
+                    self.left = Left::Files;
+                    self.settings.projects_folder = folder.parent().map(Path::to_owned);
+                    self.settings.new_project = options;
+                    self.save_settings();
+                    self.proceed(ctx, Next::Open(folder));
+                }
+                Err(error) => wizard.error = Some(error),
+            },
         }
     }
 
@@ -696,9 +793,11 @@ impl App {
         let ctx = ui.ctx().clone();
         egui::MenuBar::new().ui(ui, |ui| {
             ui.menu_button("File", |ui| {
-                if ui.button("New project…").clicked() {
+                let new = egui::Button::new("New project…");
+                let new = new.shortcut_text(ctx.format_shortcut(&NEW));
+                if ui.add(new).clicked() {
                     ui.close();
-                    self.new_project(&ctx);
+                    self.new_project();
                 }
                 let open = egui::Button::new("Open project…");
                 let open = open.shortcut_text(ctx.format_shortcut(&OPEN));
@@ -709,8 +808,8 @@ impl App {
                 if let Some(project) = &self.project
                     && ui.button("Show project folder").clicked()
                 {
-                    let folder = project.directory();
-                    let _ = std::process::Command::new("explorer").arg(folder).spawn();
+                    let folder = project.directory().to_owned();
+                    self.launch(Launch::Explorer(folder));
                     ui.close();
                 }
                 ui.separator();
@@ -1004,6 +1103,133 @@ impl App {
         });
     }
 
+    /// Returns a part to add, if one was chosen.
+    fn left(&mut self, ui: &mut Ui) -> Option<PartKind> {
+        ui.horizontal(|ui| {
+            ui.selectable_value(&mut self.left, Left::Parts, "Parts");
+            ui.selectable_value(&mut self.left, Left::Files, "Files");
+        });
+        ui.separator();
+        match self.left {
+            Left::Parts => return ui.add_enabled_ui(!self.locked, palette).inner,
+            Left::Files if self.project.is_some() => self.files(ui),
+            Left::Files => {
+                ui.label(RichText::new("No project is open").color(theme::DIM));
+                let ctx = ui.ctx().clone();
+                let size = vec2(ui.available_width(), 24.0);
+                if ui
+                    .add_sized(size, egui::Button::new("New project…"))
+                    .clicked()
+                {
+                    self.new_project();
+                }
+                if ui
+                    .add_sized(size, egui::Button::new("Open project…"))
+                    .clicked()
+                {
+                    self.ask_for_project(&ctx);
+                }
+            }
+        }
+        None
+    }
+
+    /// The project's files. Other programs open them.
+    fn files(&mut self, ui: &mut Ui) {
+        let Some(project) = &self.project else { return };
+        let editor = self.editor();
+        let folder = project.directory().to_owned();
+        ui.add(egui::Label::new(RichText::new(project.name()).strong()).truncate())
+            .on_hover_text(folder.display().to_string());
+        let mut launch = None;
+        ui.horizontal_wrapped(|ui| {
+            if let (Some(editor), Some(folder)) = (&editor, self.project_folder())
+                && editor.opens_folders()
+                && ui
+                    .button("Edit project")
+                    .on_hover_text(format!("Opens the whole project in {}", editor.name))
+                    .clicked()
+            {
+                launch = Some(editor.open_folder(&folder));
+            }
+            if ui
+                .button("Show folder")
+                .on_hover_text("Opens the folder in the Windows Explorer")
+                .clicked()
+            {
+                launch = Some(Launch::Explorer(folder));
+            }
+        });
+        if let Some(launch) = launch {
+            self.launch(launch);
+        }
+        let action = ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
+            self.editor_choice(ui, editor.as_ref());
+            ui.separator();
+            ui.with_layout(Layout::top_down(Align::Min), |ui| {
+                let mut errors = BTreeMap::new();
+                let status = self.bench.as_ref().map(|b| b.live.firmware.status());
+                for diagnostic in status.unwrap_or_default().diagnostics {
+                    if let (Some(file), mcu_runtime::DiagnosticLevel::Error) =
+                        (diagnostic.file, diagnostic.level)
+                    {
+                        *errors.entry(files::key(&file)).or_default() += 1;
+                    }
+                }
+                let contents = Contents {
+                    project: self.project.as_ref()?,
+                    board: self.document.path(),
+                    errors: &errors,
+                    editor: editor.as_ref().map(|e| e.name.as_str()),
+                };
+                self.files.show(ui, &contents)
+            })
+            .inner
+        });
+        match action.inner {
+            Some(Action::Open(path)) => self.open_file(&path, None),
+            Some(Action::OpenWith(path)) => self.launch(Launch::Ask(path)),
+            Some(Action::ShowInExplorer(path)) => self.launch(Launch::Explorer(path)),
+            None => {}
+        }
+    }
+
+    /// From bottom to top.
+    fn editor_choice(&mut self, ui: &mut Ui, current: Option<&Editor>) {
+        let name = current.map_or("As Windows does", |e| e.name.as_str());
+        let mut choice = current.map(|e| e.program.clone());
+        let mut browse = false;
+        let list = ComboBox::from_id_salt("editor")
+            .selected_text(name)
+            .width(ui.available_width())
+            .truncate()
+            .show_ui(ui, |ui| {
+                let known = self.editors.all().chain(current);
+                let mut seen = BTreeSet::new();
+                for editor in known.filter(|e| seen.insert(&e.program)) {
+                    let value = Some(editor.program.clone());
+                    ui.selectable_value(&mut choice, value, &editor.name);
+                }
+                browse = ui.selectable_label(false, "Another program…").clicked();
+            });
+        let label = ui.label(
+            RichText::new("Text and code open in")
+                .small()
+                .color(theme::DIM),
+        );
+        list.response.labelled_by(label.id);
+        if browse {
+            let dialog = rfd::FileDialog::new().add_filter("Program", &["exe"]);
+            choice = dialog.pick_file().or(choice);
+        }
+        if choice.as_deref() != current.map(|e| e.program.as_path()) {
+            // The default may change later, and then this follows.
+            let default = self.editors.choose(None).map(|e| e.program);
+            self.settings.editor = choice.filter(|c| Some(c) != default.as_ref());
+            self.save_settings();
+        }
+    }
+
     fn lower(&mut self, ui: &mut Ui) {
         let findings = self.document.findings();
         let (errors, warnings) = (findings.errors(), findings.warnings());
@@ -1056,6 +1282,7 @@ impl App {
         }
         let status = self.bench.as_ref().map(|b| b.live.firmware.status());
         let mut select = None;
+        let mut open = None;
         ScrollArea::vertical()
             .auto_shrink([false, false])
             .show(ui, |ui| {
@@ -1098,7 +1325,10 @@ impl App {
                     let folder = self.project.as_ref().map(|p| p.directory().join(""));
                     let folder = folder.unwrap_or_default().display().to_string();
                     let text = text.strip_prefix(&folder).unwrap_or(&text);
-                    problem(ui, color, "Firmware", text);
+                    let clicked = problem(ui, color, "Firmware", text);
+                    if let (true, Some(file)) = (clicked, &diagnostic.file) {
+                        open = Some((file.clone(), diagnostic.line));
+                    }
                 }
                 for fault in &status.faults {
                     empty = false;
@@ -1126,6 +1356,9 @@ impl App {
             && let Some(pin) = self.document.locate(&pin)
         {
             self.canvas.selection = Selection::Pin(self.document.pin_ref(pin));
+        }
+        if let Some((file, line)) = open {
+            self.open_file(&file, line);
         }
     }
 
@@ -1488,10 +1721,14 @@ impl eframe::App for App {
                 ui.set_min_size(ui.available_size());
                 self.lower(ui);
             });
-        let new_part = Panel::left("parts")
-            .resizable(false)
-            .exact_size(150.0)
-            .show(ui, |ui| ui.add_enabled_ui(!self.locked, palette).inner)
+        let new_part = Panel::left("left")
+            .resizable(true)
+            .default_size(200.0)
+            .size_range(150.0..=400.0)
+            .show(ui, |ui| {
+                ui.set_min_size(ui.available_size());
+                self.left(ui)
+            })
             .inner;
         let outcome = Panel::right("side")
             .resizable(true)
@@ -1531,6 +1768,7 @@ impl eframe::App for App {
             self.device_window(&ctx);
         }
         self.preview_windows(&ctx);
+        self.project_dialog(&ctx);
         self.unsaved_dialog(&ctx);
     }
 }

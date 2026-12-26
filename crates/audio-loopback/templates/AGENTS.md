@@ -2,8 +2,10 @@
 
 This project is developed on DaisyBench, a virtual workbench that runs the
 firmware and a simulated board on this PC, without hardware. DaisyBench is in
-`DAISYBENCH_HOME`. Read its guide first:
-`DAISYBENCH_HOME\AGENTS.md`
+`PATH_OF_DAISYBENCH`
+
+Read `AGENTS.md` in that folder first; it is the full guide. (The path is corrected
+when this project is opened in DaisyBench on another PC.)
 
 | File | Contents |
 | --- | --- |
@@ -15,14 +17,13 @@ firmware and a simulated board on this PC, without hardware. DaisyBench is in
 
 ## Check your work
 
-The tools are in `DAISYBENCH_HOME\target\release`. If they
-are missing, run `cargo build --release --workspace` in `DAISYBENCH_HOME`.
-From this folder:
+The tools are in `target\release` of the DaisyBench folder. If they are missing, run
+`cargo build --release --workspace` there. From this folder:
 
 ```text
 board-check check board.json --json
 daisybench-test . --json
-daisybench-test inspect . --set RV1=0.5 --input sine --json
+daisybench-test inspect . --input sine --json
 ```
 
 None of these makes a sound. The exit status is 0 if everything is fine. Run the
