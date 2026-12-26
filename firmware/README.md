@@ -66,7 +66,7 @@ another USB driver first; see Electrosmith's
 [instructions](https://docs.daisy.audio/tutorials/web-programmer/).
 
 The demo fills 112 of the 128 KB of internal flash, with GCC 10.2 as well as 14.2. It
-has not been run on a board.
+has not been run on a board, but other firmware built this way has, on a Daisy Seed3.
 
 ## How faithful is it?
 
@@ -75,7 +75,7 @@ display drivers are the real ones. What they talk to is simulated:
 
 | Hardware | On the desktop |
 | --- | --- |
-| Audio callback | Same block size and sample rate; samples are not rounded to 24 bits |
+| Audio callback | Same block size and sample rate; samples are not rounded to 24 bits. On the board, libDaisy's 48 kHz are 48014 Hz |
 | ADC | 16 bit, refreshed before every audio block; no noise |
 | GPIO, PWM, DAC | Levels, duty cycles and values; no waveforms |
 | I2C, SPI | Whole transfers, which take as long as on the wire. DMA finishes at once |
