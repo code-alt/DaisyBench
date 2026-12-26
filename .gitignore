@@ -1,5 +1,6 @@
 /target/
 /build/
+/firmware/*/build/
 *.pdb
 *.ilk
 *.obj

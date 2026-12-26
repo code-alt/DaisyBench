@@ -1,13 +1,16 @@
-# Builds this firmware for a real Daisy Seed with the Arm GCC toolchain:
+# Builds this firmware for a real Daisy Seed:
 #
-#   make LIBDAISY_DIR=C:/path/to/libDaisy DAISYSP_DIR=C:/path/to/DaisySP
-#   make program-dfu
+#   make              writes build/*.bin
+#   make program-dfu  sends it to a Daisy that is in DFU mode
 #
-# The workbench does not use this file.
+# firmware/README.md in the DaisyBench folder tells how to install the compiler and
+# the libraries. The workbench does not use this file.
 TARGET = expression_delay
 CPP_SOURCES = main.cpp
-CPP_STANDARD = -std=gnu++20
+# The headers of the chip's maker use volatile in ways that C++20 warns about.
+CPP_STANDARD = -std=gnu++20 -Wno-volatile
 
+# Only used if there are no environment variables with these names.
 LIBDAISY_DIR ?= ../../../libDaisy
 DAISYSP_DIR ?= ../../../DaisySP
 

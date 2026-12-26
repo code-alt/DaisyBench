@@ -78,7 +78,9 @@ itself.
 - Smooth knob values, or the sound crackles when they move.
 - The firmware needs `System::Delay(1)` or similar in its main loop.
 - The PC is much faster than the Daisy. Passing tests do not show that the firmware
-  is fast enough there.
+  is fast enough there, or that it fits: `make` in the project's folder builds it for
+  the Daisy and prints how much of the 128 KB of flash it fills. `firmware\README.md`
+  tells how to set that up.
 
 ## Ask first
 

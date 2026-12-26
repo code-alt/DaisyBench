@@ -30,18 +30,43 @@ The macro `DAISYBENCH` is defined in desktop builds only.
 
 ## On real hardware
 
-`expression_delay/Makefile` builds the same source with the Arm toolchain and a
-normal checkout of [libDaisy](https://github.com/electro-smith/libDaisy) and
-[DaisySP](https://github.com/electro-smith/DaisySP), each built once with `make`:
+The `Makefile` of a project builds the same source for the Daisy. Set this up once:
+
+1. Install [Git for Windows](https://git-scm.com/download/win) and
+   [Electrosmith's toolchain](https://docs.daisy.audio/tutorials/toolchain-windows/),
+   which has the compiler, `make` and `dfu-util`.
+2. In Git Bash, get and build the libraries, in the versions that the simulation
+   uses. Choose a folder without spaces in its path:
+
+   ```bash
+   git clone https://github.com/electro-smith/libDaisy
+   git clone https://github.com/electro-smith/DaisySP
+   git -C libDaisy checkout d74d16d43e4b3079725552ea9bbabc0114292ce7
+   git -C DaisySP checkout 2c72eaf9eac5fc0dca1919d65d606da907832618
+   git -C libDaisy submodule update --init --recursive
+   git -C DaisySP submodule update --init --recursive
+   make -C libDaisy -j8
+   make -C DaisySP -j8
+   setx LIBDAISY_DIR "$(cygpath -m "$PWD/libDaisy")"
+   setx DAISYSP_DIR "$(cygpath -m "$PWD/DaisySP")"
+   ```
+
+Then, in a new terminal:
 
 ```powershell
 cd firmware\expression_delay
-make LIBDAISY_DIR=C:/path/to/libDaisy DAISYSP_DIR=C:/path/to/DaisySP
-make program-dfu LIBDAISY_DIR=C:/path/to/libDaisy DAISYSP_DIR=C:/path/to/DaisySP
+make
 ```
 
-This has been compiled and linked with GCC 14.2, and fills 112 of the 128 KB of
-internal flash, but has not been run on a board.
+This writes `build\expression_delay.bin` and tells how much memory it needs. To put
+it on a Daisy, connect it by USB, hold BOOT, tap RESET and let go of BOOT. Then run
+`make program-dfu`, or choose the file in the
+[web programmer](https://flash.daisy.audio/) with Chrome or Edge. Windows may need
+another USB driver first; see Electrosmith's
+[instructions](https://docs.daisy.audio/tutorials/web-programmer/).
+
+The demo fills 112 of the 128 KB of internal flash, with GCC 10.2 as well as 14.2. It
+has not been run on a board.
 
 ## How faithful is it?
 

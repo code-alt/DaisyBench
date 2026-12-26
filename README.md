@@ -69,6 +69,12 @@ cargo run --release -p audio-loopback --bin daisybench-test -- inspect C:\synths
 cargo run --release -p audio-loopback --bin daisybench-live -- firmware\expression_delay --input sine
 ```
 
+## Put it on a real Daisy
+
+`make` in a project's folder builds a `.bin` for the Daisy Seed. The
+[firmware README](firmware/README.md#on-real-hardware) tells how to install the
+compiler once, and how to send the file to the board.
+
 ## Layout
 
 ```text
