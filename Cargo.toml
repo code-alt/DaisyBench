@@ -5,13 +5,17 @@ members = ["crates/*"]
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.91"
+rust-version = "1.95"
 publish = false
 
 [workspace.dependencies]
+audio-loopback = { path = "crates/audio-loopback" }
 board-core = { path = "crates/board-core" }
 cpal = { version = "0.18", features = ["realtime"] }
 crossbeam-queue = "0.3"
+eframe = { version = "0.38", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "system_fonts"] }
+egui_kittest = { version = "0.38", features = ["eframe", "snapshot", "wgpu"] }
+egui_plot = "0.39"
 find-msvc-tools = "0.1"
 hound = "3.5"
 libloading = "0.9"
@@ -19,6 +23,7 @@ mcu-runtime = { path = "crates/mcu-runtime" }
 midir = "0.11"
 proptest = "1"
 realfft = "3.5"
+rfd = "0.18"
 rtrb = "0.4"
 schemars = "1"
 serde = { version = "1", features = ["derive"] }

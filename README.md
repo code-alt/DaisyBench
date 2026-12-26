@@ -1,8 +1,10 @@
 # DaisyBench
 
-A desktop workbench for Electrosmith Daisy Seed projects. Describe a circuit,
-have it checked for wiring mistakes, then run the same C++ firmware on your PC
-that you would flash to the board, with live audio and MIDI.
+A desktop workbench for Electrosmith Daisy Seed projects. Draw a circuit, have it
+checked for wiring mistakes, then run the same C++ firmware on your PC that you
+would flash to the board, with live audio and MIDI.
+
+![The demo running in the workbench](docs/workbench.png)
 
 ## Status
 
@@ -11,7 +13,7 @@ that you would flash to the board, with live audio and MIDI.
 | 1 | `board-core`: board format, Daisy Seed pin map, KiCad import, electrical rule checker | Done |
 | 2 | `mcu-runtime`, `sim-devices`, `audio-loopback`: libDaisy desktop shim, C ABI, hot reload, demo firmware, headless test harness | Done |
 | 3 | `audio-loopback`: real-time audio and MIDI through `cpal` and `midir` | Done |
-| 4 | `daisybench`: breadboard editor, scope, FFT and OLED preview | Not started |
+| 4 | `daisybench`: breadboard editor, scopes, FFT, MIDI keyboard and OLED preview | Done |
 
 ## Set up (Windows 10 or 11)
 
@@ -22,7 +24,18 @@ that you would flash to the board, with live audio and MIDI.
    `cargo` is on the `PATH`. The right toolchain is chosen by
    `rust-toolchain.toml`.
 
-## Build, test and run
+## Open the workbench
+
+```powershell
+cargo run --release -p daisybench
+```
+
+The first time, it opens the demo and plays it through the default output at
+-12 dB. The input is off; choose a test tone, a WAV file or a device under
+"Audio and MIDI". The [daisybench README](crates/daisybench/README.md) explains
+the window.
+
+## Build, test and run without a window
 
 ```powershell
 cargo build --workspace
@@ -49,6 +62,7 @@ crates/board-core/   board format, circuit model and electrical rules
 crates/mcu-runtime/  compiles, runs and hot-swaps firmware
 crates/sim-devices/  knobs, buttons, LEDs, displays and automation
 crates/audio-loopback/  test signals, live audio and MIDI; daisybench-test and daisybench-live
+crates/daisybench/   the window
 ```
 
 Each folder has a README of its own.

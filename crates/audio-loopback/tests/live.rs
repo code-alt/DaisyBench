@@ -6,7 +6,9 @@ use std::sync::atomic::Ordering::Relaxed;
 use std::time::{Duration, Instant};
 
 use audio_loopback::analysis::{strongest_frequency, tone_level};
-use audio_loopback::live::{AudioSettings, Clip, Input, Live, MidiSettings, Output, ScopeFrame};
+use audio_loopback::live::{
+    AudioSettings, Clip, Input, Live, MidiSettings, Output, Probe, ScopeFrame,
+};
 use audio_loopback::{Signal, load_board};
 use board_core::{Board, ErcOptions, ProfileRegistry, ValidatedBoard, validate};
 use mcu_runtime::{BuildState, Project, Toolchain};
@@ -178,6 +180,20 @@ fn knobs_boards_and_new_code_take_effect_while_playing() {
     std::thread::sleep(Duration::from_millis(50));
     let level = tone_level(&rig.listen(9600), 1000.0, 48_000.0);
     assert!((level - 0.5).abs() < 0.005, "{level}");
+
+    // Pin A0 is on the net of the wiper, and nothing is connected to PA2.
+    let net = 3;
+    rig.live
+        .set_probes([Some(Probe::Net(net)), None, Some(Probe::Gpio(2)), None]);
+    std::thread::sleep(Duration::from_millis(300));
+    let samples = rig.live.probe_samples(0.1);
+    let time = samples.last().unwrap().seconds - samples[0].seconds;
+    assert!((0.08..=0.1).contains(&time), "{time}");
+    assert!(samples.len() > 30, "{}", samples.len());
+    for sample in &samples {
+        assert!((sample.volts[0] - 1.65).abs() < 0.01, "{sample:?}");
+        assert!(sample.volts[1..].iter().all(|v| v.is_nan()), "{sample:?}");
+    }
 
     let curves = serde_json::from_str(r#"{"RV1": {"hold": 0.1}}"#).unwrap();
     rig.live.automate(&curves).unwrap();

@@ -66,6 +66,8 @@ pub struct Meters {
     pub load: SharedF32,
     /// The highest load since it was last taken.
     pub load_peak: SharedF32,
+    /// Sample rate of the output.
+    pub rate: SharedF32,
     /// Sample rate the firmware asks for, or 0 without firmware.
     pub firmware_rate: SharedF32,
     /// Delay from the input device to the firmware, in seconds.
@@ -163,6 +165,7 @@ impl Player {
         data: &mut [T],
     ) {
         let started = Instant::now();
+        self.meters.rate.set(rate);
         let channels = channels.max(1);
         for block in data.chunks_mut(CHUNK * channels) {
             let count = block.len() / channels;

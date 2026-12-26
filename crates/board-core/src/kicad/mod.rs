@@ -19,7 +19,8 @@ use serde_json::{Map, Value};
 
 use sexpr::Sexpr;
 pub use sexpr::SyntaxError;
-use value::{parse_pot, parse_quantity, rail_volts};
+pub use value::parse_quantity;
+use value::{parse_pot, rail_volts};
 
 use crate::mcu::{McuProfile, ProfileRegistry};
 use crate::parts::{

@@ -57,8 +57,8 @@
       }
     },
     "placement": {
-      "x": 20,
-      "y": 6
+      "x": 32,
+      "y": 15
     }
   },
   "components": [
@@ -69,8 +69,8 @@
         "direction": "input"
       },
       "placement": {
-        "x": 2,
-        "y": 2
+        "x": 20,
+        "y": 29
       }
     },
     {
@@ -80,8 +80,9 @@
         "direction": "output"
       },
       "placement": {
-        "x": 48,
-        "y": 2
+        "x": 20,
+        "y": 36,
+        "rotation": 180
       }
     },
     {
@@ -92,8 +93,9 @@
         "tip_series_ohms": 1000
       },
       "placement": {
-        "x": 2,
-        "y": 10
+        "x": 48,
+        "y": 31,
+        "rotation": 90
       }
     },
     {
@@ -103,8 +105,9 @@
         "ohms": 10000
       },
       "placement": {
-        "x": 8,
-        "y": 20
+        "x": 48,
+        "y": 23,
+        "rotation": 90
       }
     },
     {
@@ -114,8 +117,9 @@
         "ohms": 10000
       },
       "placement": {
-        "x": 16,
-        "y": 20
+        "x": 48,
+        "y": 15,
+        "rotation": 90
       }
     },
     {
@@ -125,8 +129,9 @@
         "ohms": 10000
       },
       "placement": {
-        "x": 24,
-        "y": 20
+        "x": 48,
+        "y": 7,
+        "rotation": 90
       }
     },
     {
@@ -134,8 +139,9 @@
       "type": "pushbutton",
       "params": {},
       "placement": {
-        "x": 32,
-        "y": 20
+        "x": 20,
+        "y": 11,
+        "rotation": 180
       }
     },
     {
@@ -143,8 +149,8 @@
       "type": "rotary_encoder",
       "params": {},
       "placement": {
-        "x": 40,
-        "y": 20
+        "x": 15,
+        "y": 2
       }
     },
     {
@@ -155,8 +161,8 @@
         "color": "#ff3b30"
       },
       "placement": {
-        "x": 44,
-        "y": 12
+        "x": 13,
+        "y": 14
       }
     },
     {
@@ -166,8 +172,9 @@
         "ohms": 330
       },
       "placement": {
-        "x": 40,
-        "y": 12
+        "x": 20,
+        "y": 14,
+        "rotation": 180
       }
     },
     {
@@ -177,8 +184,9 @@
         "ohms": 4700
       },
       "placement": {
-        "x": 36,
-        "y": 8
+        "x": 13,
+        "y": 20,
+        "rotation": 270
       }
     },
     {
@@ -188,8 +196,9 @@
         "ohms": 4700
       },
       "placement": {
-        "x": 38,
-        "y": 8
+        "x": 19,
+        "y": 20,
+        "rotation": 270
       }
     },
     {
@@ -200,8 +209,8 @@
         "address": 60
       },
       "placement": {
-        "x": 44,
-        "y": 6
+        "x": 4,
+        "y": 25
       }
     }
   ],

@@ -233,6 +233,17 @@ impl McuIo {
             .map_or(0.0, |p| f64::from(f32::from_bits(p.output.load(Relaxed))))
     }
 
+    /// RT. The voltage at a pin: that of the circuit, or else what the pin
+    /// drives. PWM counts with its average.
+    pub fn pin_volts(&self, pin: u16) -> Option<f64> {
+        let drives = matches!(
+            self.pin_use(pin).0,
+            PinUse::Mode(PinMode::GpioOut | PinMode::Pwm | PinMode::Dac)
+        );
+        let own = || drives.then(|| self.output(pin) * f64::from(self.logic_volts));
+        self.input_volts(pin).or_else(own)
+    }
+
     /// RT. How the firmware has configured the pin.
     pub fn pin_use(&self, pin: u16) -> (PinUse, Pull) {
         self.pin(pin).map_or((PinUse::Unused, Pull::None), |p| {
