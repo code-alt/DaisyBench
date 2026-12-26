@@ -169,6 +169,7 @@ impl Host {
                 midi_write,
                 log,
                 fault,
+                flush_denormals: (mode == ClockMode::Realtime).into(),
             },
             io,
             clock: Clock::new(mode),

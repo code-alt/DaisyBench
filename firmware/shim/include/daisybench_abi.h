@@ -12,7 +12,7 @@
 extern "C" {
 #endif
 
-#define DB_ABI_VERSION 1u
+#define DB_ABI_VERSION 2u
 
 /* Largest block libDaisy allows, in frames. */
 #define DB_MAX_BLOCK_SIZE 256u
@@ -91,6 +91,10 @@ typedef struct db_host_api {
     void (*log)(void* context, const char* text, uint32_t size);
     /* RT. `text` is null-terminated. */
     void (*fault)(void* context, uint32_t kind, const char* text);
+
+    /* Whether the audio callback treats denormal numbers as zero. They are slow
+     * on some PCs, but tests should find them. */
+    uint32_t flush_denormals;
 } db_host_api;
 
 typedef struct db_audio_format {

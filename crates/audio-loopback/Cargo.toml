@@ -10,11 +10,22 @@ publish.workspace = true
 name = "daisybench-test"
 path = "src/bin/daisybench-test.rs"
 
+[[bin]]
+name = "daisybench-live"
+path = "src/bin/daisybench-live.rs"
+
+[features]
+# ASIO devices. Needs the Steinberg ASIO SDK and LLVM to build; see README.md.
+asio = ["cpal/asio"]
+
 [dependencies]
 board-core.workspace = true
+cpal.workspace = true
 hound.workspace = true
 mcu-runtime.workspace = true
+midir.workspace = true
 realfft.workspace = true
+rtrb.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sim-devices.workspace = true

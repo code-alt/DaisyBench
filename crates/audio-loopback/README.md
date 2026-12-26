@@ -1,7 +1,11 @@
 # audio-loopback
 
-Sends test signals through firmware and checks what comes out, without audio
-hardware and faster than real time.
+Sends sound through firmware in two ways:
+
+- `daisybench-test` uses test signals and checks what comes out, without audio
+  hardware and faster than real time.
+- `daisybench-live` uses your audio and MIDI devices, and swaps in new code
+  while it plays.
 
 ## Commands (PowerShell, from the repository root)
 
@@ -21,6 +25,71 @@ cargo run --release -p audio-loopback --bin daisybench-test -- render firmware\e
 
 The exit status is 0 if everything passed, 1 if a test failed and 2 if nothing
 could be run.
+
+## Live
+
+```powershell
+# What can be used
+cargo run --release -p audio-loopback --bin daisybench-live -- --list
+
+# A test tone through the demo, to the default output at -12 dB
+cargo run --release -p audio-loopback --bin daisybench-live -- firmware\expression_delay --input sine
+
+# A guitar in the first input of an interface, a MIDI keyboard, and a recording
+cargo run --release -p audio-loopback --bin daisybench-live -- firmware\expression_delay --output Focusrite --input "Analogue 1" --input-channel 1 --midi-in Keyboard --record take.wav
+```
+
+Type `EXP1=0.5` to move a control, `midi 90 3c 64` to send a message, `status`,
+`show` or `quit`. Save a source file and the firmware is rebuilt and crossfaded
+in. `--help` lists everything.
+
+The live input is off unless you ask for it, because a microphone near a
+loudspeaker howls. Use headphones.
+
+### How it works
+
+| Thread | Does | Talks to the audio thread through |
+| --- | --- | --- |
+| Audio (the output device's) | runs the firmware's callback | |
+| Input device | delivers samples | a lock-free ring buffer |
+| Parts, every millisecond | knobs, circuit, LEDs, MIDI | atomics and lock-free queues |
+| Devices | opens them, and reopens them after a failure or a new sample rate | lock-free queues |
+| Builds | compiles and loads firmware | lock-free queues |
+
+The audio thread never allocates, locks or waits; `tests/realtime_safety.rs`
+counts its heap use and must find none. Input and output devices run on separate
+clocks, so the input is resampled to follow the output, with a correction of at
+most 0.5 %. It starts with a short delay, which grows if a device proves to be
+irregular. This can cost a few interruptions in the first seconds.
+
+### Good to know
+
+- Windows mixes sound in blocks of about 10 ms. The firmware still sees its own
+  block size, but several blocks run in one go, so knobs and MIDI take effect
+  every 10 ms or so. The delay through the computer is longer than on a Daisy.
+- The load is that of your PC and says nothing about the STM32.
+- When the firmware changes its sample rate, the output is reopened, with a short
+  gap. Other swaps are seamless.
+- Windows programs cannot create MIDI ports. To connect a DAW, install
+  [loopMIDI](https://www.tobias-erichsen.de/software/loopmidi.html), create a
+  port, and choose it here and in the DAW. If you use it for both directions,
+  make two ports, or messages go round in circles.
+- ASIO is optional: `--features asio` passes it on to
+  [cpal](https://github.com/RustAudio/cpal#compiling-for-asio), which needs LLVM
+  to build and downloads the ASIO SDK. This has not been tried.
+
+### Tests with virtual devices
+
+These are skipped by default, as they need other software. Neither makes a sound
+or sends anything to an instrument.
+
+```powershell
+# A tone through VB-CABLE (https://vb-audio.com/Cable/), set to 48 kHz
+cargo test -p audio-loopback --test virtual_cable -- --ignored
+
+# Messages through loopMIDI, with a port called "loopMIDI Port"
+cargo test -p audio-loopback --test virtual_midi -- --ignored
+```
 
 ## tests.json
 

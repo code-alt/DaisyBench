@@ -11,6 +11,7 @@
 #endif
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <xmmintrin.h>
 
 // The firmware's main(), renamed on the compiler command line.
 int daisybench_main();
@@ -43,6 +44,8 @@ struct StopFirmware
 /** Polls within one millisecond before the main loop counts as idle. */
 constexpr int kIdlePolls = 64;
 constexpr double kShortestWaitUs = 1000.0;
+/** The flush-to-zero and denormals-are-zero bits of the SSE control register. */
+constexpr unsigned kFlushDenormals = 0x8040;
 
 uint64_t poll_period = 0;
 int      polls       = 0;
@@ -98,6 +101,9 @@ void Process(const float* input, float* output)
     {
         const Thread caller = current_thread;
         current_thread      = Thread::Audio;
+        const unsigned saved = _mm_getcsr();
+        if(host->flush_denormals)
+            _mm_setcsr(saved | kFlushDenormals);
         __try
         {
             RunAudioCallback(input, output);
@@ -107,6 +113,7 @@ void Process(const float* input, float* output)
             crashed = true;
             Report(DB_FAULT_CRASH, DescribeException(GetExceptionCode()));
         }
+        _mm_setcsr(saved);
         current_thread = caller;
     }
     if(crashed)

@@ -283,6 +283,15 @@ impl McuIo {
         });
     }
 
+    /// Unplugs everything, to make way for another board.
+    pub fn detach_all(&self) {
+        *self.buses.write().unwrap_or_else(|e| e.into_inner()) = Buses::default();
+        for pin in &self.pins {
+            pin.input.store(f32::NAN.to_bits(), Relaxed);
+            pin.level.store(false, Relaxed);
+        }
+    }
+
     pub fn log(&self, source: LogSource, text: impl Into<String>) {
         let mut log = self.log.lock().unwrap_or_else(|e| e.into_inner());
         log.push(source, text.into());
@@ -452,6 +461,11 @@ mod tests {
             io.configure(5, INPUT, pull);
             assert_eq!(io.read_level(5), expected);
         }
+        io.configure(5, INPUT, 0);
+        io.set_input(5, 3.3);
+        assert!(io.read_level(5));
+        io.detach_all();
+        assert_eq!((io.read_level(5), io.input_volts(5)), (false, None));
     }
 
     #[test]

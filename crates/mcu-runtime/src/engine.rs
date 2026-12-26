@@ -1,7 +1,7 @@
 //! The audio-thread end of hot reloading: plays one firmware and crossfades to
 //! the next without interrupting the stream.
 
-use std::f32::consts::FRAC_PI_2;
+use std::f32::consts::PI;
 
 use rtrb::{Consumer, Producer, RingBuffer};
 
@@ -129,7 +129,10 @@ impl AudioEngine {
                 *output = old;
                 continue;
             }
-            let (new_gain, old_gain) = (self.fade * FRAC_PI_2).sin_cos();
+            // The gains add up to 1, because a new version usually sounds much
+            // like the old one.
+            let new_gain = 0.5 - 0.5 * (self.fade * PI).cos();
+            let old_gain = 1.0 - new_gain;
             output[0] = old[0] * old_gain + new[0] * new_gain;
             output[1] = old[1] * old_gain + new[1] * new_gain;
             self.fade += self.fade_step;
