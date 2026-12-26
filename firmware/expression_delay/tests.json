@@ -1,0 +1,129 @@
+{
+  "tests": [
+    {
+      "name": "heel down plays scene A: 120 ms echoes",
+      "input": { "impulse": { "level": 0.4 } },
+      "checks": [
+        { "measure": "peak_time", "from": 0.05, "to": 0.18, "min": 0.1195, "max": 0.1205 },
+        { "measure": "peak_db", "from": 0.119, "to": 0.121, "min": -15.2, "max": -14.5 },
+        { "measure": "peak_time", "channel": "right", "from": 0.05, "to": 0.18, "min": 0.1207, "max": 0.1217 },
+        { "measure": "peak_db", "from": 0.23, "to": 0.25, "min": -26, "max": -24 }
+      ]
+    },
+    {
+      "name": "toe down plays scene B: 480 ms echoes",
+      "input": { "impulse": {} },
+      "controls": { "EXP1": 1 },
+      "checks": [
+        { "measure": "peak_time", "from": 0.05, "min": 0.478, "max": 0.482 }
+      ]
+    },
+    {
+      "name": "halfway morphs to the geometric mean: 240 ms",
+      "input": { "impulse": {} },
+      "controls": { "EXP1": 0.5 },
+      "checks": [
+        { "measure": "peak_time", "from": 0.05, "to": 0.4, "min": 0.238, "max": 0.242 }
+      ]
+    },
+    {
+      "name": "MIDI expression overrides the pedal",
+      "input": { "impulse": { "at": 3 } },
+      "seconds": 3.8,
+      "midi": [{ "at": 0.01, "bytes": [176, 11, 127] }],
+      "checks": [
+        { "measure": "peak_time", "from": 3.05, "min": 3.478, "max": 3.482 }
+      ]
+    },
+    {
+      "name": "a longer time drops the pitch by an octave on the way",
+      "input": { "sine": { "hz": 1000, "level": 0.1 } },
+      "seconds": 6,
+      "automation": {
+        "RV1": { "points": [[0, 0.2], [0.02, 0.3], [1.5, 0.3], [1.501, 1]] },
+        "RV2": { "points": [[0, 0.5], [0.1, 0]] },
+        "RV3": { "points": [[0, 0.5], [0.1, 1]] }
+      },
+      "checks": [
+        { "measure": "frequency", "from": 1.2, "to": 1.5, "min": 999, "max": 1001 },
+        { "measure": "frequency", "from": 1.8, "to": 2.6, "min": 498, "max": 502 },
+        { "measure": "frequency", "from": 5, "min": 999, "max": 1001 }
+      ]
+    },
+    {
+      "name": "a shorter time raises the pitch by a fifth on the way",
+      "input": { "sine": { "hz": 1000, "level": 0.1 } },
+      "seconds": 6,
+      "automation": {
+        "RV1": { "points": [[0, 0.5], [0.02, 1], [3, 1], [3.001, 0.3]] },
+        "RV2": { "points": [[0, 0.5], [0.1, 0]] },
+        "RV3": { "points": [[0, 0.5], [0.1, 1]] }
+      },
+      "checks": [
+        { "measure": "frequency", "from": 3.2, "to": 4, "min": 1498, "max": 1502 },
+        { "measure": "frequency", "from": 5.5, "min": 999, "max": 1001 }
+      ]
+    },
+    {
+      "name": "knobs do nothing until they are turned",
+      "input": { "impulse": { "level": 0.4 } },
+      "controls": { "RV1": 1, "RV2": 1, "RV3": 0 },
+      "checks": [
+        { "measure": "peak_time", "from": 0.05, "to": 0.18, "min": 0.1195, "max": 0.1205 },
+        { "measure": "peak_db", "from": 0.119, "to": 0.121, "min": -15.2, "max": -14.5 }
+      ]
+    },
+    {
+      "name": "the A/B button lets the knobs edit scene B",
+      "input": { "impulse": { "at": 1.5 } },
+      "seconds": 2,
+      "controls": { "EXP1": 1 },
+      "automation": {
+        "SW1": { "steps": { "values": [0, 1, 0], "every": 0.1 } },
+        "RV1": { "points": [[0.4, 0.5], [0.41, 0.4]] }
+      },
+      "checks": [
+        { "measure": "peak_time", "from": 1.52, "to": 1.7, "min": 1.594, "max": 1.598 }
+      ]
+    },
+    {
+      "name": "pressing the encoder bypasses the effect",
+      "input": { "impulse": { "at": 0.5, "level": 0.5 } },
+      "automation": { "ENC1.switch": { "steps": { "values": [0, 1, 0], "every": 0.1 } } },
+      "checks": [
+        { "measure": "peak_db", "to": 0.51, "min": -6.1, "max": -6 },
+        { "measure": "peak_db", "from": 0.51, "max": -120 }
+      ]
+    },
+    {
+      "name": "turning the encoder adds reverb",
+      "input": { "impulse": { "at": 0.5 } },
+      "seconds": 2,
+      "automation": { "ENC1": { "ramp": { "from": 0, "to": 16, "duration": 0.3 } } },
+      "checks": [{ "measure": "rms_db", "from": 0.65, "to": 0.72, "min": -58 }]
+    },
+    {
+      "name": "without turning it there is less",
+      "input": { "impulse": { "at": 0.5 } },
+      "seconds": 2,
+      "checks": [{ "measure": "rms_db", "from": 0.65, "to": 0.72, "max": -68 }]
+    },
+    {
+      "name": "echoes die away",
+      "input": { "noise": { "length": 0.2 } },
+      "seconds": 6,
+      "controls": { "EXP1": 1 },
+      "checks": [{ "measure": "peak_db", "from": 5.5, "max": -30 }]
+    },
+    {
+      "name": "the LED is dim for scene A and bright for scene B",
+      "seconds": 1,
+      "automation": { "SW1": { "steps": { "values": [0, 0, 0, 0, 0, 1, 0], "every": 0.1 } } },
+      "checks": [
+        { "measure": "led_ma", "name": "D1", "from": 0.1, "to": 0.4, "min": 0.33, "max": 0.35 },
+        { "measure": "led_ma", "name": "D1", "from": 0.7, "min": 1.68, "max": 1.73 },
+        { "measure": "lit_pixels", "name": "DS1", "min": 500, "max": 3000 }
+      ]
+    }
+  ]
+}

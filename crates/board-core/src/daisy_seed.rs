@@ -34,6 +34,17 @@ impl McuProfile for DaisySeed {
     fn required_ties(&self) -> &[(&'static str, &'static str)] {
         &[("AGND", "DGND")]
     }
+
+    /// Port times 16 plus pin, so `PA0` is 0 and `PB12` is 28.
+    fn gpio_number(&self, pin: usize) -> Option<u16> {
+        let port_name = |alias: &String| {
+            let mut chars = alias.strip_prefix('P')?.chars();
+            let port = chars.next().filter(|c| ('A'..='K').contains(c))?;
+            let pin = chars.as_str().parse::<u16>().ok().filter(|&p| p < 16)?;
+            Some((port as u16 - 'A' as u16) * 16 + pin)
+        };
+        self.pins().get(pin)?.aliases.iter().find_map(port_name)
+    }
 }
 
 /// Codec full scale: 3.6 Vpp at the inputs, 1 Vrms at the outputs.
@@ -281,6 +292,26 @@ mod tests {
             .map(|p| p.pad.as_str())
             .collect();
         assert_eq!(intolerant, ["24", "25", "28", "29", "30"]);
+    }
+
+    #[test]
+    fn gpio_numbers_are_port_times_16_plus_pin() {
+        let number = |name| DaisySeed.gpio_number(DaisySeed.find_pin(name).unwrap());
+        assert_eq!(number("PA0"), Some(0));
+        assert_eq!(number("D0"), Some(16 + 12));
+        assert_eq!(number("D27"), Some(6 * 16 + 9));
+        assert_eq!(number("VIN"), None);
+        assert_eq!(number("AUDIO_IN_L"), None);
+        let gpios = (0..PINS.len()).filter_map(|p| DaisySeed.gpio_number(p));
+        assert_eq!(gpios.collect::<HashSet<_>>().len(), 31);
+    }
+
+    #[test]
+    fn buses_are_counted_from_zero() {
+        for (name, index) in [("I2C1", 0), ("I2C4", 3), ("SPI6", 5), ("UART4", 3)] {
+            assert_eq!(DaisySeed.bus_index(name), Some(index), "{name}");
+        }
+        assert_eq!(DaisySeed.bus_index("I2C"), None);
     }
 
     #[test]

@@ -374,6 +374,9 @@ impl TinyMcu {
 }
 
 impl McuProfile for TinyMcu {
+    fn gpio_number(&self, pin: usize) -> Option<u16> {
+        u16::try_from(pin).ok()
+    }
     fn id(&self) -> &str {
         "tiny"
     }

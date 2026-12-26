@@ -1,0 +1,27 @@
+[package]
+name = "audio-loopback"
+description = "Runs DaisyBench firmware on test signals and checks the result"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "daisybench-test"
+path = "src/bin/daisybench-test.rs"
+
+[dependencies]
+board-core.workspace = true
+hound.workspace = true
+mcu-runtime.workspace = true
+realfft.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sim-devices.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

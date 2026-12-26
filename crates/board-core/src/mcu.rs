@@ -173,6 +173,20 @@ pub trait McuProfile: fmt::Debug + Send + Sync {
         normalise(part).contains(&normalise(self.id()))
     }
 
+    /// The number firmware uses for a pad's GPIO, or `None` for power, audio
+    /// and other pads that are not GPIOs. Must be below 256.
+    ///
+    /// The desktop firmware shim for the module uses the same numbers.
+    fn gpio_number(&self, pin: usize) -> Option<u16>;
+
+    /// Zero-based index of a bus peripheral such as `I2C1`.
+    ///
+    /// The default suits vendors that count from one, like ST.
+    fn bus_index(&self, peripheral: &str) -> Option<u8> {
+        let name = peripheral.trim_end_matches(|c: char| c.is_ascii_digit());
+        peripheral[name.len()..].parse::<u8>().ok()?.checked_sub(1)
+    }
+
     /// Index of the pad called `name`, by pad number, name or alias.
     fn find_pin(&self, name: &str) -> Option<usize> {
         self.pins().iter().position(|p| p.matches(name))

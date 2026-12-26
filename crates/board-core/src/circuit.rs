@@ -529,7 +529,115 @@ impl Circuit {
     }
 }
 
-#[derive(Debug, Default)]
+/// A circuit whose settings change over time. Only the parts of it that a change
+/// can affect are solved again.
+#[derive(Debug, Clone)]
+pub struct LiveCircuit {
+    circuit: Circuit,
+    coupling: Coupling,
+    sections: Vec<Section>,
+    /// Section of each element, if it touches any node without a fixed voltage.
+    section_of: Vec<Option<usize>>,
+    stale: Vec<bool>,
+    settings: Vec<f64>,
+    volts: Vec<f64>,
+}
+
+impl LiveCircuit {
+    /// Starts out with [`Circuit::idle_settings`].
+    ///
+    /// Every open-drain pin gets a switch to ground, labelled like the pin and
+    /// open for now. The rule checker has rules of its own for such pins.
+    pub fn new(mut circuit: Circuit, coupling: Coupling) -> Self {
+        let open_drains = circuit
+            .ports
+            .iter()
+            .filter(|p| p.role == PortRole::OpenDrain);
+        circuit.elements.extend(open_drains.map(|port| Element {
+            label: port.pin.to_string(),
+            kind: ElementKind::Switch {
+                a: port.node,
+                b: REFERENCE,
+                normally_closed: false,
+            },
+        }));
+
+        let sections = circuit.sections(coupling);
+        let mut section_of = vec![None; circuit.elements.len()];
+        for (index, section) in sections.iter().enumerate() {
+            for &element in &section.elements {
+                section_of[element] = Some(index);
+            }
+        }
+        let mut live = Self {
+            coupling,
+            section_of,
+            stale: vec![true; sections.len()],
+            sections,
+            settings: circuit.idle_settings(),
+            volts: circuit.fixed_voltages(),
+            circuit,
+        };
+        live.update();
+        live
+    }
+
+    pub fn circuit(&self) -> &Circuit {
+        &self.circuit
+    }
+
+    /// Changes one element. See [`Circuit::voltages`] for the meaning of settings.
+    pub fn set(&mut self, element: usize, setting: f64) {
+        if self.settings[element] != setting {
+            self.settings[element] = setting;
+            if let Some(section) = self.section_of[element] {
+                self.stale[section] = true;
+            }
+        }
+    }
+
+    pub fn setting(&self, element: usize) -> f64 {
+        self.settings[element]
+    }
+
+    /// Brings the voltages up to date.
+    pub fn update(&mut self) {
+        for (section, stale) in self.sections.iter().zip(&mut self.stale) {
+            if std::mem::take(stale) {
+                let volts = &mut self.volts;
+                self.circuit
+                    .solve(section, &self.settings, self.coupling, volts);
+            }
+        }
+    }
+
+    /// Voltage of a node as of the last [`update`](Self::update).
+    pub fn volts(&self, node: Node) -> f64 {
+        self.volts[node]
+    }
+
+    /// Current through a diode in amperes, or 0 for any other element.
+    pub fn diode_current(&self, element: usize) -> f64 {
+        match self.circuit.elements[element].kind {
+            ElementKind::Diode {
+                anode,
+                cathode,
+                forward_volts,
+            } => {
+                let excess = self.volts[anode] - self.volts[cathode] - forward_volts;
+                (excess / DIODE_ON_OHMS).max(0.0)
+            }
+            _ => 0.0,
+        }
+    }
+
+    /// Elements whose settings can influence `element`, including itself.
+    pub fn related(&self, element: usize) -> &[usize] {
+        self.section_of[element].map_or(&[], |s| &self.sections[s].elements)
+    }
+}
+
+#[derive(Debug, Clone, Default)]
 struct Section {
     nodes: Vec<Node>,
     elements: Vec<usize>,

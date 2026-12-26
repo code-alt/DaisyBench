@@ -1,0 +1,308 @@
+//! A folder of firmware source code.
+
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use serde::Deserialize;
+
+/// Optional settings in `daisybench.json`, next to the source code. Paths are
+/// relative to that folder.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct ProjectConfig {
+    /// The board this firmware is for.
+    pub board: Option<PathBuf>,
+    pub include_dirs: Vec<PathBuf>,
+    /// `NAME` or `NAME=value`.
+    pub defines: Vec<String>,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum ProjectError {
+    #[error("cannot read {path}: {source}")]
+    Read {
+        path: PathBuf,
+        source: std::io::Error,
+    },
+    #[error("{path}: {source}")]
+    Config {
+        path: PathBuf,
+        source: serde_json::Error,
+    },
+    #[error("{0} contains no C++ source files")]
+    NoSources(PathBuf),
+}
+
+/// A folder, or a single source file for quick experiments.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Project {
+    path: PathBuf,
+    config: ProjectConfig,
+}
+
+impl Project {
+    pub const CONFIG_FILE: &str = "daisybench.json";
+
+    pub fn open(path: impl AsRef<Path>) -> Result<Self, ProjectError> {
+        let path = path.as_ref();
+        let read_error = |path: &Path, source| ProjectError::Read {
+            path: path.to_owned(),
+            source,
+        };
+        let path = std::path::absolute(path).map_err(|e| read_error(path, e))?;
+        std::fs::metadata(&path).map_err(|e| read_error(&path, e))?;
+        let mut project = Self {
+            path,
+            config: ProjectConfig::default(),
+        };
+        let config = project.directory().join(Self::CONFIG_FILE);
+        if project.path.is_dir() && config.exists() {
+            let json = std::fs::read_to_string(&config).map_err(|e| read_error(&config, e))?;
+            let parsed = serde_json::from_str(json.trim_start_matches('\u{feff}'));
+            project.config = parsed.map_err(|source| ProjectError::Config {
+                path: config,
+                source,
+            })?;
+        }
+        if project.sources().is_empty() {
+            return Err(ProjectError::NoSources(project.path));
+        }
+        Ok(project)
+    }
+
+    pub fn name(&self) -> String {
+        let name = self.path.file_stem().unwrap_or(self.path.as_os_str());
+        name.to_string_lossy().into_owned()
+    }
+
+    pub fn directory(&self) -> &Path {
+        if self.path.is_file() {
+            self.path.parent().unwrap_or(&self.path)
+        } else {
+            &self.path
+        }
+    }
+
+    pub fn config(&self) -> &ProjectConfig {
+        &self.config
+    }
+
+    pub fn board(&self) -> Option<PathBuf> {
+        let board = self.config.board.as_ref()?;
+        Some(self.directory().join(board))
+    }
+
+    pub fn include_dirs(&self) -> Vec<PathBuf> {
+        let extra = self.config.include_dirs.iter();
+        std::iter::once(self.directory().to_owned())
+            .chain(extra.map(|d| self.directory().join(d)))
+            .collect()
+    }
+
+    /// Files to compile, in a stable order.
+    pub fn sources(&self) -> Vec<PathBuf> {
+        if self.path.is_file() {
+            return vec![self.path.clone()];
+        }
+        files_below(&self.path, &["cpp", "cc", "cxx"])
+    }
+
+    fn watched_files(&self) -> Vec<PathBuf> {
+        const EXTENSIONS: [&str; 7] = ["cpp", "cc", "cxx", "h", "hpp", "inl", "json"];
+        let folders = self.include_dirs();
+        folders
+            .iter()
+            .flat_map(|dir| files_below(dir, &EXTENSIONS))
+            .collect()
+    }
+
+    /// Changes whenever a source file is edited, added or removed.
+    fn fingerprint(&self) -> u64 {
+        let mut hasher = DefaultHasher::new();
+        for path in self.watched_files() {
+            if let Ok(metadata) = std::fs::metadata(&path) {
+                path.hash(&mut hasher);
+                metadata.len().hash(&mut hasher);
+                metadata.modified().ok().hash(&mut hasher);
+            }
+        }
+        hasher.finish()
+    }
+}
+
+fn files_below(directory: &Path, extensions: &[&str]) -> Vec<PathBuf> {
+    let mut files = Vec::new();
+    let mut pending = vec![directory.to_owned()];
+    while let Some(directory) = pending.pop() {
+        for entry in std::fs::read_dir(directory).into_iter().flatten().flatten() {
+            let path = entry.path();
+            let name = entry.file_name();
+            if path.is_dir() {
+                // `build` is where the libDaisy Makefile puts its output.
+                if name != "build" && !name.to_string_lossy().starts_with('.') {
+                    pending.push(path);
+                }
+            } else if let Some(extension) = path.extension().and_then(|e| e.to_str())
+                && extensions.iter().any(|e| e.eq_ignore_ascii_case(extension))
+            {
+                files.push(path);
+            }
+        }
+    }
+    files.sort();
+    files
+}
+
+/// Notices edits to a project by looking at its files now and then.
+#[derive(Debug)]
+pub struct Watcher {
+    settled: u64,
+    /// A change that may still be in progress, and when it was last seen moving.
+    pending: Option<(u64, Instant)>,
+    quiet_time: Duration,
+}
+
+impl Watcher {
+    pub fn new(project: &Project) -> Self {
+        Self {
+            settled: project.fingerprint(),
+            pending: None,
+            // Editors may write a file in several steps.
+            quiet_time: Duration::from_millis(150),
+        }
+    }
+
+    /// Returns true once after every change, when the files have stopped moving.
+    pub fn changed(&mut self, project: &Project) -> bool {
+        let now = project.fingerprint();
+        match self.pending {
+            Some((seen, since)) if seen == now => {
+                if since.elapsed() < self.quiet_time {
+                    return false;
+                }
+                self.pending = None;
+                std::mem::replace(&mut self.settled, now) != now
+            }
+            None if now == self.settled => false,
+            _ => {
+                self.pending = Some((now, Instant::now()));
+                false
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn folder(files: &[(&str, &str)]) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        for (name, text) in files {
+            let path = dir.path().join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+        dir
+    }
+
+    fn wait_for_change(watcher: &mut Watcher, project: &Project) -> bool {
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while Instant::now() < deadline {
+            if watcher.changed(project) {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        false
+    }
+
+    #[test]
+    fn finds_sources_but_not_build_output() {
+        let dir = folder(&[
+            ("main.cpp", ""),
+            ("dsp/filter.cc", ""),
+            ("dsp/filter.h", ""),
+            ("build/generated.cpp", ""),
+            (".git/hook.cpp", ""),
+        ]);
+        let project = Project::open(dir.path()).unwrap();
+        let names: Vec<_> = project
+            .sources()
+            .iter()
+            .map(|p| p.file_name().unwrap().to_str().unwrap().to_owned())
+            .collect();
+        assert_eq!(names, ["filter.cc", "main.cpp"]);
+    }
+
+    #[test]
+    fn a_single_file_is_a_project_without_settings() {
+        let dir = folder(&[("a.cpp", ""), ("b.cpp", ""), ("daisybench.json", "{}")]);
+        let project = Project::open(dir.path().join("a.cpp")).unwrap();
+        assert_eq!(project.name(), "a");
+        assert_eq!(project.sources().len(), 1);
+        assert_eq!(project.board(), None);
+    }
+
+    #[test]
+    fn settings_are_relative_to_the_project() {
+        let json = r#"{"board": "../board.json", "include_dirs": ["lib"], "defines": ["X=1"]}"#;
+        let dir = folder(&[("main.cpp", ""), ("daisybench.json", json)]);
+        let project = Project::open(dir.path()).unwrap();
+        assert_eq!(project.board(), Some(dir.path().join("../board.json")));
+        assert_eq!(
+            project.include_dirs(),
+            [dir.path().to_owned(), dir.path().join("lib")]
+        );
+    }
+
+    #[test]
+    fn mistakes_are_reported() {
+        let empty = folder(&[("notes.txt", "")]);
+        assert!(matches!(
+            Project::open(empty.path()),
+            Err(ProjectError::NoSources(_))
+        ));
+        let typo = folder(&[("main.cpp", ""), ("daisybench.json", r#"{"bord": "x"}"#)]);
+        let error = Project::open(typo.path()).unwrap_err().to_string();
+        assert!(error.contains("bord"), "{error}");
+        assert!(matches!(
+            Project::open(empty.path().join("missing")),
+            Err(ProjectError::Read { .. })
+        ));
+    }
+
+    #[test]
+    fn the_watcher_reports_each_change_once() {
+        let dir = folder(&[("main.cpp", "one"), ("main.h", "")]);
+        let project = Project::open(dir.path()).unwrap();
+        let mut watcher = Watcher::new(&project);
+        assert!(!watcher.changed(&project));
+
+        std::fs::write(dir.path().join("main.h"), "edited").unwrap();
+        assert!(!watcher.changed(&project), "still settling");
+        assert!(wait_for_change(&mut watcher, &project));
+        assert!(!watcher.changed(&project));
+
+        std::fs::write(dir.path().join("new.cpp"), "").unwrap();
+        assert!(wait_for_change(&mut watcher, &project));
+        std::fs::remove_file(dir.path().join("new.cpp")).unwrap();
+        assert!(wait_for_change(&mut watcher, &project));
+    }
+
+    #[test]
+    fn a_change_that_is_undone_is_not_reported() {
+        let dir = folder(&[("main.cpp", "one")]);
+        let project = Project::open(dir.path()).unwrap();
+        let mut watcher = Watcher::new(&project);
+        std::fs::write(dir.path().join("new.cpp"), "").unwrap();
+        assert!(!watcher.changed(&project));
+        std::fs::remove_file(dir.path().join("new.cpp")).unwrap();
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(!watcher.changed(&project));
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(!watcher.changed(&project));
+        assert!(watcher.pending.is_none());
+    }
+}

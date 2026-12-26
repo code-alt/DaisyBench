@@ -1,0 +1,19 @@
+[package]
+name = "sim-devices"
+description = "Knobs, pedals, buttons, encoders, LEDs, displays and automation for DaisyBench"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+board-core.workspace = true
+mcu-runtime.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

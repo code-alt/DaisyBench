@@ -1,0 +1,49 @@
+# mcu-runtime
+
+Compiles Daisy firmware into a DLL, runs it, and swaps in new versions while the
+audio keeps playing.
+
+## Commands (PowerShell, from the repository root)
+
+```powershell
+cargo build -p mcu-runtime
+cargo test -p mcu-runtime
+```
+
+The tests compile small firmwares, so they need Visual C++ (see the main README).
+The first build also compiles the shim, libDaisy and DaisySP into
+`target\firmware`, which is reused until one of their files changes.
+
+## Parts
+
+- `Project` finds the source code and reads `daisybench.json`.
+- `Toolchain` locates Visual C++, compiles, and returns errors with file and line.
+  Set `DAISYBENCH_HOME` to the repository if a program is run from elsewhere.
+- `start` loads a build and splits it into a `MainLoop`, with a thread of its own,
+  and an `AudioProcessor`.
+- `McuIo` is the outside world: pin voltages, bus devices, MIDI and the log.
+- `AudioEngine` belongs to the audio thread. It adapts any buffer size to the
+  firmware's block size, which costs one block of latency, and crossfades to new
+  firmware within 20 ms.
+- `HotReloader` rebuilds and swaps whenever a source file is saved. If the new
+  code does not compile, the old firmware keeps playing.
+- `compare_pins` lists pins that the board and the firmware use differently.
+
+## Time
+
+With `ClockMode::Realtime` the firmware follows the computer's clock. With
+`ClockMode::Lockstep` time moves only when the test says so, and the main loop
+runs in between. Results are then the same to the last bit in every run.
+
+## Real-time safety
+
+The audio path uses atomics and lock-free queues only. Old firmware is unloaded
+on another thread. `crates/audio-loopback/tests/realtime_safety.rs` checks that
+nothing is allocated while playing or swapping.
+
+## Main loops that never wait
+
+A loop that only polls, such as `while(!button.Pressed()) {}` around the clock,
+the ADC or a pin, is paused until the next millisecond. An empty `while(1) {}`
+is allowed but occupies a CPU core. When it has to stop, the thread is
+terminated, at a point where it cannot hold a Windows lock.

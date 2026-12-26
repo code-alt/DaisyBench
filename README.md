@@ -9,14 +9,15 @@ that you would flash to the board, with live audio and MIDI.
 | Phase | Contents | State |
 | --- | --- | --- |
 | 1 | `board-core`: board format, Daisy Seed pin map, KiCad import, electrical rule checker | Done |
-| 2 | `mcu-runtime`, `sim-devices`: libDaisy desktop shim, C ABI, hot reload, demo firmware, headless test harness | Not started |
+| 2 | `mcu-runtime`, `sim-devices`, `audio-loopback`: libDaisy desktop shim, C ABI, hot reload, demo firmware, headless test harness | Done |
 | 3 | `audio-loopback`: real-time audio and MIDI through `cpal` and `midir` | Not started |
 | 4 | `daisybench`: breadboard editor, scope, FFT and OLED preview | Not started |
 
 ## Set up (Windows 10 or 11)
 
 1. Install Visual Studio or its Build Tools with the "Desktop development with
-   C++" workload. Rust uses its linker, and phase 2 will use its compiler.
+   C++" workload. Rust uses its linker, and your firmware is built with its
+   compiler.
 2. Install Rust from <https://rustup.rs>. Open a new terminal afterwards so that
    `cargo` is on the `PATH`. The right toolchain is chosen by
    `rust-toolchain.toml`.
@@ -30,6 +31,9 @@ cargo clippy --workspace --all-targets -- -D warnings
 
 # Check the demo board
 cargo run -p board-core --bin board-check -- check boards\expression_delay.json
+
+# Compile the demo firmware and run its audio tests
+cargo run --release -p audio-loopback --bin daisybench-test -- firmware\expression_delay
 ```
 
 ## Layout
@@ -37,7 +41,13 @@ cargo run -p board-core --bin board-check -- check boards\expression_delay.json
 ```text
 boards/              example boards (board.json files)
 schemas/             JSON Schema for board.json, for editor completion
-crates/board-core/   phase 1; see its README for the format and the rules
+firmware/            demo firmware, libDaisy desktop shim and vendored libraries
+crates/board-core/   board format, circuit model and electrical rules
+crates/mcu-runtime/  compiles, runs and hot-swaps firmware
+crates/sim-devices/  knobs, buttons, LEDs, displays and automation
+crates/audio-loopback/  test signals, analysis and the daisybench-test program
 ```
+
+Each folder has a README of its own.
 
 Every directory in `crates/` is a workspace member automatically.

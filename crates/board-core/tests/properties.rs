@@ -2,7 +2,7 @@
 
 mod common;
 
-use board_core::circuit::{Circuit, Coupling};
+use board_core::circuit::{Circuit, Coupling, LiveCircuit};
 use board_core::{Board, PinMode, ProfileRegistry, Rule, kicad};
 use common::Bench;
 use proptest::prelude::*;
@@ -65,6 +65,29 @@ proptest! {
         let actual = circuit.voltages(&settings, Coupling::Dc)[node];
         let range = &circuit.voltage_ranges(Coupling::Dc)[node];
         prop_assert!(range.min - 1e-9 <= actual && actual <= range.max + 1e-9);
+    }
+
+    /// Solving only what changed gives the same voltages as solving everything.
+    #[test]
+    fn live_circuits_agree_with_a_full_solution(
+        changes in prop::collection::vec((0usize..64, 0.0..=1.0f64), 1..40),
+    ) {
+        let board = include_str!("../../../boards/expression_delay.json");
+        let board = Board::from_json(board).unwrap();
+        let resolved = board_core::ResolvedBoard::new(board, &ProfileRegistry::default()).unwrap();
+        let mut live = LiveCircuit::new(Circuit::new(&resolved), Coupling::Dc);
+        let circuit = live.circuit().clone();
+        let mut settings = circuit.idle_settings();
+        for (element, setting) in changes {
+            let element = element % settings.len();
+            settings[element] = setting;
+            live.set(element, setting);
+            live.update();
+            let expected = circuit.voltages(&settings, Coupling::Dc);
+            for (node, volts) in expected.iter().enumerate() {
+                prop_assert!((live.volts(node) - volts).abs() < 1e-9);
+            }
+        }
     }
 
     #[test]

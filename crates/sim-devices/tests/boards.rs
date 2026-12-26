@@ -1,0 +1,239 @@
+//! Whole boards, seen from the microcontroller's pins.
+
+use std::path::Path;
+use std::sync::Arc;
+
+use board_core::{Board, ErcOptions, ProfileRegistry, ValidatedBoard, validate};
+use mcu_runtime::{LogSource, McuIo};
+use serde_json::{Value, json};
+use sim_devices::{ControlKind, Panel, Workbench};
+
+const A0: u16 = 2 * 16;
+const A1: u16 = 3;
+const D1: u16 = 2 * 16 + 11;
+const D2: u16 = 2 * 16 + 10;
+const D7: u16 = 6 * 16 + 10;
+const D9: u16 = 16 + 4;
+
+struct Rig {
+    io: Arc<McuIo>,
+    bench: Workbench,
+}
+
+impl Rig {
+    fn new(board: Board) -> Self {
+        let registry = ProfileRegistry::default();
+        let board: ValidatedBoard =
+            validate(board, &registry, ErcOptions::default()).unwrap_or_else(|e| panic!("{e:?}"));
+        let io = McuIo::new(3.3);
+        let bench = Workbench::new(&board, io.clone());
+        Self { io, bench }
+    }
+
+    fn demo() -> Self {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../boards/expression_delay.json");
+        Self::new(Board::load(path).unwrap())
+    }
+
+    fn panel(&self) -> &Panel {
+        self.bench.panel()
+    }
+
+    fn set(&self, control: &str, value: f64) {
+        self.panel().set(self.panel().find(control).unwrap(), value);
+    }
+
+    fn run(&mut self, milliseconds: usize) {
+        for _ in 0..milliseconds {
+            self.bench.step(1000.0);
+        }
+    }
+
+    fn volts(&self, gpio: u16) -> f64 {
+        self.io.input_volts(gpio).expect("connected")
+    }
+}
+
+/// A Daisy Seed with the given pins, parts and extra nets.
+fn board(pins: Value, components: Value, nets: Value) -> Board {
+    let mut all_nets = vec![
+        json!({"name": "GND", "rail_volts": 0, "pins": ["U1.DGND", "U1.AGND"]}),
+        json!({"name": "VIN", "rail_volts": 9, "pins": ["U1.VIN"]}),
+    ];
+    for net in nets.as_array().unwrap() {
+        match all_nets.iter_mut().find(|n| n["name"] == net["name"]) {
+            Some(existing) => {
+                let more = net["pins"].as_array().unwrap().clone();
+                existing["pins"].as_array_mut().unwrap().extend(more);
+            }
+            None => all_nets.push(net.clone()),
+        }
+    }
+    let board = json!({
+        "schema_version": 1,
+        "name": "test",
+        "mcu": {"ref": "U1", "profile": "daisy_seed", "pins": pins},
+        "components": components,
+        "nets": all_nets,
+    });
+    Board::from_json(&board.to_string()).unwrap()
+}
+
+#[test]
+fn the_demo_board_has_all_its_controls() {
+    let rig = Rig::demo();
+    let names: Vec<_> = rig.panel().controls().map(|c| c.name.as_str()).collect();
+    assert_eq!(
+        names,
+        ["EXP1", "RV1", "RV2", "RV3", "SW1", "ENC1", "ENC1.switch"]
+    );
+    assert!(rig.panel().find("rv1").is_ok());
+    let error = rig.panel().find("RV9").unwrap_err().to_string();
+    assert!(
+        error.contains("RV9") && error.contains("ENC1.switch"),
+        "{error}"
+    );
+    assert_eq!(rig.io.log_since(0), [], "everything is wired up");
+}
+
+#[test]
+fn knobs_and_pedals_move_their_voltages() {
+    let mut rig = Rig::demo();
+    assert!((rig.volts(A1) - 1.65).abs() < 0.01, "knobs start centred");
+    assert!(rig.volts(A0) < 0.01, "pedals start at the heel");
+    for position in [0.0, 0.25, 0.8, 1.0] {
+        rig.set("RV1", position);
+        rig.set("EXP1", position);
+        rig.run(1);
+        for pin in [A0, A1] {
+            let volts = rig.volts(pin);
+            assert!(
+                (volts - 3.3 * position).abs() < 0.01,
+                "{position}: {volts} V"
+            );
+        }
+    }
+    let net = |name| {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../boards/expression_delay.json");
+        let nets = Board::load(path).unwrap().nets;
+        nets.iter().position(|n| n.name == name).unwrap()
+    };
+    let volts = |name| rig.panel().net_volts(net(name)).unwrap();
+    assert!((volts("TIME") - 3.3).abs() < 0.01);
+    assert_eq!(volts("3V3A"), 3.3);
+}
+
+#[test]
+fn a_button_bounces_and_settles() {
+    let mut rig = Rig::demo();
+    assert!(rig.volts(D7) > 3.0, "pulled up");
+    rig.set("SW1", 1.0);
+    rig.run(6);
+    for _ in 0..10 {
+        rig.run(1);
+        assert!(rig.volts(D7) < 0.1, "pressed");
+    }
+    rig.set("SW1", 0.0);
+    rig.run(6);
+    assert!(rig.volts(D7) > 3.0);
+}
+
+#[test]
+fn an_encoder_turns_one_cycle_per_detent() {
+    let mut rig = Rig::demo();
+    rig.set("ENC1", 3.0);
+    let mut falls = 0;
+    let mut previous = true;
+    for _ in 0..100 {
+        rig.run(1);
+        let level = rig.volts(D1) > 1.65;
+        falls += usize::from(previous && !level && rig.volts(D2) < 1.65);
+        previous = level;
+    }
+    assert!(
+        (3..=4).contains(&falls),
+        "3, or one more from bounce: {falls}"
+    );
+    assert!(
+        rig.volts(D1) > 3.0 && rig.volts(D2) > 3.0,
+        "at rest in a detent"
+    );
+}
+
+#[test]
+fn cv_sources_cover_their_range() {
+    let board = board(
+        json!({"A0": {"mode": "adc"}}),
+        json!([
+            {"ref": "CV1", "type": "cv_source", "params": {"min_volts": -1.0, "max_volts": 3.0}},
+            {"ref": "R1", "type": "resistor", "params": {"ohms": 1000}},
+            {"ref": "R2", "type": "resistor", "params": {"ohms": 1000}},
+            {"ref": "R3", "type": "resistor", "params": {"ohms": 1000}},
+        ]),
+        json!([
+            {"name": "CV", "pins": ["CV1.tip", "R1.1"]},
+            {"name": "IN", "pins": ["R1.2", "R2.1", "R3.1", "U1.A0"]},
+            {"name": "3V3A", "pins": ["U1.3V3A", "R3.2"]},
+            {"name": "GND", "pins": ["CV1.sleeve", "R2.2"]},
+        ]),
+    );
+    let mut rig = Rig::new(board);
+    let control = rig.panel().controls().next().unwrap().clone();
+    assert_eq!(
+        control.kind,
+        ControlKind::Cv {
+            min_volts: -1.0,
+            max_volts: 3.0
+        }
+    );
+    assert_eq!(rig.panel().value(0), 0.25, "starts at 0 V");
+    // CV through 2k, 3.3 V through 1k and ground through 1k: (cv/2 + 3.3) / 2.5.
+    for (position, cv) in [(0.0, -1.0), (0.25, 0.0), (1.0, 3.0)] {
+        rig.set("CV1", position);
+        rig.run(1);
+        let expected = (cv / 2.0 + 3.3) / 2.5;
+        assert!((rig.volts(A0) - expected).abs() < 1e-3, "{}", rig.volts(A0));
+    }
+}
+
+#[test]
+fn an_unknown_display_wiring_is_mentioned() {
+    let board = board(
+        json!({"D0": {"mode": "gpio_out"}, "D7": {"mode": "gpio_out"}}),
+        json!([{"ref": "U2", "type": "spi_device"}]),
+        json!([
+            {"name": "3V3D", "pins": ["U1.3V3D", "U2.vcc"]},
+            {"name": "GND", "pins": ["U2.gnd", "U2.cs"]},
+            {"name": "SCK", "pins": ["U2.sck", "U1.D0"]},
+            {"name": "MOSI", "pins": ["U2.mosi", "U1.D7"]},
+        ]),
+    );
+    let rig = Rig::new(board);
+    let log = rig.io.log_since(0);
+    assert_eq!(log.len(), 1);
+    assert_eq!(log[0].source, LogSource::Info);
+    assert!(log[0].text.contains("U2 is not wired to any SPI bus"));
+}
+
+#[test]
+fn an_unlit_led_draws_nothing() {
+    let mut rig = Rig::demo();
+    rig.run(1);
+    assert_eq!(rig.panel().led("D1"), Some(0.0));
+    assert_eq!(rig.panel().led("D2"), None);
+    assert!(rig.volts(D9) < 0.01);
+}
+
+#[test]
+fn a_step_is_fast_enough_for_real_time() {
+    let mut rig = Rig::demo();
+    let started = std::time::Instant::now();
+    for i in 0..1000 {
+        rig.set("RV1", f64::from(i % 100) / 100.0);
+        rig.set("ENC1", f64::from(i / 10));
+        rig.run(1);
+    }
+    let per_step = started.elapsed() / 1000;
+    println!("{per_step:?} per step");
+    assert!(per_step.as_micros() < 500, "{per_step:?}");
+}
