@@ -1,0 +1,9 @@
+/target/
+/build/
+*.pdb
+*.ilk
+*.obj
+*.exp
+proptest-regressions/
+.vs/
+.vscode/

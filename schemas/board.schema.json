@@ -1,0 +1,883 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Board",
+  "description": "A complete board: one MCU module, the parts around it and the wiring.",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "description": "Optional pointer to the JSON Schema, for editor completion.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "components": {
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Component"
+      }
+    },
+    "description": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "mcu": {
+      "$ref": "#/$defs/McuInstance"
+    },
+    "name": {
+      "type": "string"
+    },
+    "nets": {
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Net"
+      }
+    },
+    "schema_version": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "name",
+    "mcu"
+  ],
+  "$defs": {
+    "AudioJack": {
+      "type": "object",
+      "properties": {
+        "direction": {
+          "$ref": "#/$defs/JackDirection",
+          "default": "input"
+        },
+        "peak_volts": {
+          "description": "Largest signal swing the connected gear can produce. The default is\n1 Vrms line level; Eurorack signals reach 5 V or more.",
+          "type": "number",
+          "format": "double",
+          "default": 1.4142135623730951
+        },
+        "source_ohms": {
+          "type": "number",
+          "format": "double",
+          "default": 600.0
+        }
+      },
+      "additionalProperties": false
+    },
+    "Capacitor": {
+      "type": "object",
+      "properties": {
+        "farads": {
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "farads"
+      ]
+    },
+    "Component": {
+      "description": "A part placed on the board.",
+      "type": "object",
+      "properties": {
+        "placement": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Placement"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ref": {
+          "description": "Reference designator, unique on the board, e.g. `RV1`.",
+          "type": "string"
+        }
+      },
+      "oneOf": [
+        {
+          "description": "Pins `1`, `2`.",
+          "type": "object",
+          "properties": {
+            "params": {
+              "$ref": "#/$defs/Resistor"
+            },
+            "type": {
+              "type": "string",
+              "const": "resistor"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Pins `1`, `2`. Open at DC, a short at audio frequencies.",
+          "type": "object",
+          "properties": {
+            "params": {
+              "$ref": "#/$defs/Capacitor"
+            },
+            "type": {
+              "type": "string",
+              "const": "capacitor"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Pins `a` (1), `wiper` (2), `b` (3).",
+          "type": "object",
+          "properties": {
+            "params": {
+              "$ref": "#/$defs/Potentiometer"
+            },
+            "type": {
+              "type": "string",
+              "const": "potentiometer"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "TRS expression pedal. Pins `tip` (wiper), `ring` (supply), `sleeve` (ground).",
+          "type": "object",
+          "properties": {
+            "params": {
+              "$ref": "#/$defs/ExpressionPedal"
+            },
+            "type": {
+              "type": "string",
+              "const": "expression_pedal"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "External control voltage. Pins `tip`, `sleeve`.",
+          "type": "object",
+          "properties": {
+            "params": {
+              "$ref": "#/$defs/CvSource"
+            },
+            "type": {
+              "type": "string",
+              "const": "cv_source"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Momentary contact. Pins `1`, `2`.",
+          "type": "object",
+          "properties": {
+            "params": {
+              "$ref": "#/$defs/Pushbutton"
+            },
+            "type": {
+              "type": "string",
+              "const": "pushbutton"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Quadrature encoder with push switch. Pins `a`, `b`, `c` (common), `s1`, `s2`.",
+          "type": "object",
+          "properties": {
+            "params": {
+              "$ref": "#/$defs/RotaryEncoder"
+            },
+            "type": {
+              "type": "string",
+              "const": "rotary_encoder"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Pins `cathode` (1), `anode` (2).",
+          "type": "object",
+          "properties": {
+            "params": {
+              "$ref": "#/$defs/Led"
+            },
+            "type": {
+              "type": "string",
+              "const": "led"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Monochrome OLED. I2C pins: `gnd`, `vcc`, `scl`, `sda`.\nSPI pins: `gnd`, `vcc`, `sck`, `mosi`, `res`, `dc`, `cs`.",
+          "type": "object",
+          "properties": {
+            "params": {
+              "$ref": "#/$defs/Ssd1306"
+            },
+            "type": {
+              "type": "string",
+              "const": "ssd1306"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Any other I2C peripheral. Pins `vcc`, `gnd`, `scl`, `sda`.",
+          "type": "object",
+          "properties": {
+            "params": {
+              "$ref": "#/$defs/I2cDevice"
+            },
+            "type": {
+              "type": "string",
+              "const": "i2c_device"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Any other SPI peripheral. Pins `vcc`, `gnd`, `sck`, `mosi`, `miso`, `cs`.",
+          "type": "object",
+          "properties": {
+            "params": {
+              "$ref": "#/$defs/SpiDevice"
+            },
+            "type": {
+              "type": "string",
+              "const": "spi_device"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Line-level jack. Pins `tip`, `ring` (optional), `sleeve`.",
+          "type": "object",
+          "properties": {
+            "params": {
+              "$ref": "#/$defs/AudioJack"
+            },
+            "type": {
+              "type": "string",
+              "const": "audio_jack"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "A part without a behavioural model; its pins are declared inline.",
+          "type": "object",
+          "properties": {
+            "params": {
+              "$ref": "#/$defs/Generic"
+            },
+            "type": {
+              "type": "string",
+              "const": "generic"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        }
+      ],
+      "required": [
+        "ref"
+      ],
+      "unevaluatedProperties": false
+    },
+    "CvSource": {
+      "type": "object",
+      "properties": {
+        "max_volts": {
+          "type": "number",
+          "format": "double",
+          "default": 5.0
+        },
+        "min_volts": {
+          "type": "number",
+          "format": "double",
+          "default": 0.0
+        },
+        "output_ohms": {
+          "type": "number",
+          "format": "double",
+          "default": 1000.0
+        }
+      },
+      "additionalProperties": false
+    },
+    "DisplayBus": {
+      "type": "string",
+      "enum": [
+        "i2c",
+        "spi"
+      ]
+    },
+    "ExpressionPedal": {
+      "type": "object",
+      "properties": {
+        "ohms": {
+          "type": "number",
+          "format": "double",
+          "default": 10000.0
+        },
+        "tip_series_ohms": {
+          "description": "Resistor between the wiper and the tip, fitted in many pedals.",
+          "type": "number",
+          "format": "double",
+          "default": 0.0
+        }
+      },
+      "additionalProperties": false
+    },
+    "Generic": {
+      "type": "object",
+      "properties": {
+        "description": {
+          "description": "Free-form description, e.g. the manufacturer part number.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pins": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GenericPin"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "pins"
+      ]
+    },
+    "GenericPin": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "role": {
+          "$ref": "#/$defs/GenericRole",
+          "default": "passive"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ]
+    },
+    "GenericRole": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "no_connect",
+            "open_drain",
+            "ground"
+          ]
+        },
+        {
+          "description": "Not checked beyond its connections.",
+          "type": "string",
+          "const": "passive"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "input": {
+              "type": "object",
+              "properties": {
+                "max_volts": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "format": "double",
+                  "default": null
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "input"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "output": {
+              "type": "object",
+              "properties": {
+                "max_volts": {
+                  "type": "number",
+                  "format": "double"
+                },
+                "min_volts": {
+                  "type": "number",
+                  "format": "double"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "min_volts",
+                "max_volts"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "output"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "power_in": {
+              "type": "object",
+              "properties": {
+                "max_volts": {
+                  "type": "number",
+                  "format": "double"
+                },
+                "min_volts": {
+                  "type": "number",
+                  "format": "double"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "min_volts",
+                "max_volts"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "power_in"
+          ]
+        },
+        {
+          "description": "A regulator or other supply output.",
+          "type": "object",
+          "properties": {
+            "power_out": {
+              "type": "object",
+              "properties": {
+                "volts": {
+                  "type": "number",
+                  "format": "double"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "volts"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "power_out"
+          ]
+        }
+      ]
+    },
+    "I2cDevice": {
+      "type": "object",
+      "properties": {
+        "address": {
+          "description": "7-bit address.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "max_supply_volts": {
+          "type": "number",
+          "format": "double",
+          "default": 3.6
+        },
+        "min_supply_volts": {
+          "type": "number",
+          "format": "double",
+          "default": 3.0
+        },
+        "onboard_pullup_ohms": {
+          "description": "Pull-ups from `scl`/`sda` to `vcc` fitted on the module, if any.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "default": null
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "address"
+      ]
+    },
+    "JackDirection": {
+      "oneOf": [
+        {
+          "description": "Feeds a signal into the board.",
+          "type": "string",
+          "const": "input"
+        },
+        {
+          "description": "Takes a signal from the board.",
+          "type": "string",
+          "const": "output"
+        }
+      ]
+    },
+    "Led": {
+      "type": "object",
+      "properties": {
+        "color": {
+          "description": "CSS-style colour used when drawing the part.",
+          "type": "string",
+          "default": "#ff3b30"
+        },
+        "forward_volts": {
+          "type": "number",
+          "format": "double",
+          "default": 2.0
+        }
+      },
+      "additionalProperties": false
+    },
+    "McuInstance": {
+      "description": "The MCU module and how firmware configures its pins.",
+      "type": "object",
+      "properties": {
+        "pins": {
+          "description": "Pin configuration, keyed by pad number, name or alias.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/PinConfig"
+          },
+          "default": {}
+        },
+        "placement": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Placement"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "profile": {
+          "description": "Profile id, e.g. `daisy_seed`.",
+          "type": "string"
+        },
+        "ref": {
+          "type": "string",
+          "default": "U1"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "profile"
+      ]
+    },
+    "Net": {
+      "description": "A set of pins joined by copper.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "pins": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PinRef"
+          }
+        },
+        "rail_volts": {
+          "description": "Set when the net is a supply rail fed from outside the MCU module\n(bench supply, battery, USB 5 V), or `0` for ground.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "pins"
+      ]
+    },
+    "PinConfig": {
+      "description": "Firmware-side configuration of one MCU pin.",
+      "type": "object",
+      "properties": {
+        "label": {
+          "description": "Name shown in the editor and reports.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "mode": {
+          "$ref": "#/$defs/PinMode"
+        },
+        "peripheral": {
+          "description": "Peripheral instance, e.g. `I2C1`. Defaults to the first one available.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pull": {
+          "$ref": "#/$defs/Pull"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "mode"
+      ]
+    },
+    "PinMode": {
+      "description": "How firmware configures an MCU pin.",
+      "type": "string",
+      "enum": [
+        "gpio_in",
+        "gpio_out",
+        "gpio_out_open_drain",
+        "adc",
+        "dac",
+        "pwm",
+        "i2c_scl",
+        "i2c_sda",
+        "spi_sck",
+        "spi_mosi",
+        "spi_miso",
+        "spi_cs",
+        "uart_tx",
+        "uart_rx"
+      ]
+    },
+    "PinRef": {
+      "description": "Refers to a pin as `REF.PIN`, e.g. `U1.A0` or `RV1.wiper`.",
+      "type": "string"
+    },
+    "Placement": {
+      "description": "Position in the 2D editor, in units of the 2.54 mm breadboard grid.",
+      "type": "object",
+      "properties": {
+        "rotation": {
+          "description": "Clockwise rotation in degrees.",
+          "type": "number",
+          "format": "double",
+          "default": 0.0
+        },
+        "x": {
+          "type": "number",
+          "format": "double"
+        },
+        "y": {
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "x",
+        "y"
+      ]
+    },
+    "Potentiometer": {
+      "type": "object",
+      "properties": {
+        "ohms": {
+          "type": "number",
+          "format": "double",
+          "default": 10000.0
+        },
+        "taper": {
+          "$ref": "#/$defs/Taper",
+          "default": "linear"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Pull": {
+      "description": "Internal pull resistor selection.",
+      "type": "string",
+      "enum": [
+        "none",
+        "up",
+        "down"
+      ]
+    },
+    "Pushbutton": {
+      "type": "object",
+      "properties": {
+        "bounce_ms": {
+          "description": "How long the contact chatters after each edge.",
+          "type": "number",
+          "format": "double",
+          "default": 5.0
+        },
+        "normally_closed": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "Resistor": {
+      "type": "object",
+      "properties": {
+        "ohms": {
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "ohms"
+      ]
+    },
+    "RotaryEncoder": {
+      "type": "object",
+      "properties": {
+        "bounce_ms": {
+          "type": "number",
+          "format": "double",
+          "default": 2.0
+        },
+        "detents": {
+          "type": "integer",
+          "format": "uint16",
+          "default": 24,
+          "maximum": 65535,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "SpiDevice": {
+      "type": "object",
+      "properties": {
+        "logic_volts": {
+          "description": "Output-high voltage on `miso`.",
+          "type": "number",
+          "format": "double",
+          "default": 3.3
+        },
+        "max_supply_volts": {
+          "type": "number",
+          "format": "double",
+          "default": 3.6
+        },
+        "min_supply_volts": {
+          "type": "number",
+          "format": "double",
+          "default": 3.0
+        }
+      },
+      "additionalProperties": false
+    },
+    "Ssd1306": {
+      "type": "object",
+      "properties": {
+        "address": {
+          "description": "7-bit I2C address. Ignored on SPI.",
+          "type": "integer",
+          "format": "uint8",
+          "default": 60,
+          "maximum": 255,
+          "minimum": 0
+        },
+        "bus": {
+          "$ref": "#/$defs/DisplayBus",
+          "default": "i2c"
+        },
+        "height": {
+          "type": "integer",
+          "format": "uint16",
+          "default": 64,
+          "maximum": 65535,
+          "minimum": 0
+        },
+        "max_supply_volts": {
+          "type": "number",
+          "format": "double",
+          "default": 5.0
+        },
+        "min_supply_volts": {
+          "type": "number",
+          "format": "double",
+          "default": 3.0
+        },
+        "onboard_pullup_ohms": {
+          "description": "Pull-ups from `scl`/`sda` to `vcc` fitted on the module, if any.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "default": null
+        },
+        "width": {
+          "type": "integer",
+          "format": "uint16",
+          "default": 128,
+          "maximum": 65535,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "Taper": {
+      "description": "Relationship between rotation and resistance.",
+      "type": "string",
+      "enum": [
+        "linear",
+        "log",
+        "reverse_log"
+      ]
+    }
+  }
+}
