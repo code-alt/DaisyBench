@@ -22,7 +22,6 @@ const DEEPEST: usize = 20;
 #[derive(Debug, Clone, PartialEq)]
 pub enum Action {
     Open(PathBuf),
-    OpenWith(PathBuf),
     ShowInExplorer(PathBuf),
 }
 
@@ -41,8 +40,6 @@ pub struct Contents<'a> {
     pub board: Option<&'a Path>,
     /// Compiler errors by file, with [`key`].
     pub errors: &'a BTreeMap<String, usize>,
-    /// Name of the program for source code.
-    pub editor: Option<&'a str>,
 }
 
 #[derive(Default)]
@@ -72,13 +69,11 @@ impl Files {
                     let is_selected = self.selected.as_ref() == Some(&row.path);
                     let is_open = self.expanded.contains(&row.path);
                     let response = draw(ui, row, is_selected, is_open, errors.is_some());
-                    let hint = match (errors, contents.editor) {
-                        (Some(1), _) => "1 error; see Problems".to_owned(),
-                        (Some(count), _) => format!("{count} errors; see Problems"),
-                        (None, Some(editor)) if !row.is_folder => {
-                            format!("Double-click to open; text opens in {editor}")
-                        }
-                        _ => row.path.display().to_string(),
+                    let hint = match errors {
+                        Some(1) => "1 error; see Problems".to_owned(),
+                        Some(count) => format!("{count} errors; see Problems"),
+                        None if row.is_folder => row.path.display().to_string(),
+                        None => "Double-click to open".to_owned(),
                     };
                     let response = response.on_hover_text(hint);
                     if response.clicked() || response.secondary_clicked() {
@@ -95,11 +90,10 @@ impl Files {
                     response.context_menu(|ui| {
                         let choices = [
                             ("Open", Action::Open(row.path.clone())),
-                            ("Open with…", Action::OpenWith(row.path.clone())),
                             ("Show in Explorer", Action::ShowInExplorer(row.path.clone())),
                         ];
-                        let only_last = if row.is_folder { 2 } else { 0 };
-                        for (title, choice) in choices.into_iter().skip(only_last) {
+                        // A click has opened folders already.
+                        for (title, choice) in choices.into_iter().skip(row.is_folder.into()) {
                             if ui.button(title).clicked() {
                                 action = Some(choice);
                                 ui.close();
@@ -253,7 +247,6 @@ mod tests {
             project: &project,
             board: Some(&board),
             errors: &BTreeMap::new(),
-            editor: None,
         };
         let mut files = Files::default();
         let names = |files: &mut Files| -> Vec<String> {

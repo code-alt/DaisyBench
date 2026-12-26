@@ -44,20 +44,9 @@ compiler to build firmware, like the rest of the repository.
 ## Files
 
 The Files tab on the left lists the project's files and follows changes on disk.
-DaisyBench has no text editor; it opens files in your programs:
-
-| To | Do this |
-| --- | --- |
-| Open a file | Double-click it |
-| Use another program, see it in the Explorer, copy its path | Right-click it |
-| Open the whole project in the editor | Edit project |
-| Go to a compiler error | Click it under Problems |
-| Change the editor | The list at the bottom |
-
-Code and text open in the program Windows uses for `.cpp` files, unless you choose
-another. If there is none, DaisyBench looks for VS Code and other common editors,
-and otherwise Windows asks. Everything else opens as it does in the Explorer.
-Programs are never run, only shown there.
+DaisyBench has no text editor. A double click opens a file in the program that
+Windows uses for it, the same as in the Explorer, and right-clicking shows it there or
+copies its path. Click a compiler error under Problems to open its file.
 
 The guide for AI tools and the settings for VS Code contain the path of DaisyBench on
 your PC. If a project comes from another PC, or DaisyBench has moved, the path is
@@ -118,7 +107,7 @@ View > Lock the board leaves only the controls movable.
 | `footprint.rs` | sizes and pin positions of parts |
 | `side.rs` | the list of parts and the panel on the right |
 | `wizard.rs` | the dialog for a new project |
-| `files.rs`, `editor.rs` | the list of files, and opening them in other programs |
+| `files.rs`, `system.rs` | the list of files, and opening them in other programs |
 | `scope.rs`, `keyboard.rs` | the instruments |
 | `bench.rs` | the running simulation |
 | `telemetry.rs` | recent audio and recordings, on a thread of its own |

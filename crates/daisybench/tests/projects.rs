@@ -7,18 +7,16 @@ use std::sync::mpsc::{Receiver, channel};
 
 use audio_loopback::{NewProject, Starter};
 use common::{
-    SIZE, Window, choose, click, double_click, open, pass, place, repository, wait,
-    wait_for_firmware,
+    SIZE, Window, click, double_click, open, pass, place, repository, wait, wait_for_firmware,
 };
-use daisybench::editor::Launch;
 use daisybench::settings::Settings;
+use daisybench::system::Launch;
 use daisybench::{Left, Lower, Options};
 use eframe::egui::{Event, Key, Modifiers, Role};
 use egui_kittest::kittest::Queryable;
 use mcu_runtime::BuildState;
 
-/// A folder for projects, settings that point there, and an editor that exists
-/// only by name.
+/// A folder for projects, and settings that point there.
 struct Place {
     dir: tempfile::TempDir,
 }
@@ -29,11 +27,11 @@ impl Place {
             dir: tempfile::tempdir().unwrap(),
         };
         std::fs::create_dir(place.projects()).unwrap();
-        std::fs::write(place.editor(), "").unwrap();
-        place.change(|settings| {
-            settings.projects_folder = Some(place.projects());
-            settings.editor = Some(place.editor());
-        });
+        let settings = Settings {
+            projects_folder: Some(place.projects()),
+            ..Default::default()
+        };
+        settings.save(&place.settings_file()).unwrap();
         place
     }
 
@@ -41,20 +39,12 @@ impl Place {
         self.dir.path().join("projects")
     }
 
-    fn editor(&self) -> PathBuf {
-        self.dir.path().join("Code.exe")
+    fn settings_file(&self) -> PathBuf {
+        self.dir.path().join("settings.json")
     }
 
     fn settings(&self) -> Settings {
-        Settings::load(&self.dir.path().join("settings.json"))
-    }
-
-    fn change(&self, change: impl FnOnce(&mut Settings)) {
-        let mut settings = self.settings();
-        change(&mut settings);
-        settings
-            .save(&self.dir.path().join("settings.json"))
-            .unwrap();
+        Settings::load(&self.settings_file())
     }
 
     /// Nothing is really started; the second value receives what would be.
@@ -62,18 +52,11 @@ impl Place {
         let (launches, launched) = channel();
         let options = Options {
             project: project.map(Path::to_owned),
-            settings: Some(self.dir.path().join("settings.json")),
+            settings: Some(self.settings_file()),
             launches: Some(launches),
             ..Default::default()
         };
         (open(options, SIZE), launched)
-    }
-
-    fn launch(&self, arguments: &[&Path]) -> Launch {
-        Launch::Program {
-            program: self.editor(),
-            arguments: arguments.iter().map(|a| a.as_os_str().into()).collect(),
-        }
     }
 }
 
@@ -193,7 +176,7 @@ fn enter_creates_and_escape_does_not() {
 }
 
 #[test]
-fn files_open_in_the_users_editor() {
+fn files_open_in_other_programs() {
     let place = Place::new();
     let folder = place.projects().join("synth");
     NewProject::default().create(&folder).unwrap();
@@ -204,11 +187,10 @@ fn files_open_in_the_users_editor() {
     let at = file(&window, "main.cpp");
     double_click(&mut window, at);
     let source = folder.join("main.cpp");
-    let expected = place.launch(&[&folder, &source]);
-    assert_eq!(launched.try_recv(), Ok(expected));
+    assert_eq!(launched.try_recv(), Ok(Launch::Open(source.clone())));
     assert!(launched.try_recv().is_err(), "once is enough");
-    click(&mut window, "Edit project");
-    assert_eq!(launched.try_recv(), Ok(place.launch(&[&folder])));
+    click(&mut window, "Show folder");
+    assert_eq!(launched.try_recv(), Ok(Launch::Open(folder.clone())));
 
     // A click opens a folder and closes it again.
     let settings = "c_cpp_properties.json";
@@ -224,13 +206,12 @@ fn files_open_in_the_users_editor() {
         pass(&mut window, 0.5);
     }
 
-    // Files from elsewhere show up. They are not run.
-    std::fs::write(folder.join("flash.exe"), "").unwrap();
-    wait(&mut window, "the new file", |_| true);
+    // Files from elsewhere show up.
+    std::fs::write(folder.join("notes.txt"), "").unwrap();
     pass(&mut window, 1.3);
-    let at = file(&window, "flash.exe");
+    let at = file(&window, "notes.txt");
     double_click(&mut window, at);
-    let expected = Launch::Explorer(folder.join("flash.exe"));
+    let expected = Launch::Open(folder.join("notes.txt"));
     assert_eq!(launched.try_recv(), Ok(expected));
 
     window
@@ -239,10 +220,10 @@ fn files_open_in_the_users_editor() {
     window.step();
     window.step();
     click(&mut window, "Show in Explorer");
-    let expected = Launch::Explorer(folder.join("board.json"));
+    let expected = Launch::Select(folder.join("board.json"));
     assert_eq!(launched.try_recv(), Ok(expected));
 
-    // Compiler errors lead to their line.
+    // Compiler errors lead to their file.
     let code = std::fs::read_to_string(&source).unwrap();
     let line = 1 + code.lines().position(|l| l.contains("hw.Init();")).unwrap();
     std::fs::write(&source, code.replace("hw.Init();", "hw.Unknown();")).unwrap();
@@ -255,40 +236,11 @@ fn files_open_in_the_users_editor() {
     window.get_by_label_contains(&error).click();
     window.step();
     window.step();
-    let Ok(Launch::Program { arguments, .. }) = launched.try_recv() else {
-        panic!("the editor was not started");
+    let Ok(Launch::Open(file)) = launched.try_recv() else {
+        panic!("the file was not opened");
     };
-    assert_eq!(arguments[..2], [folder.as_os_str(), "--goto".as_ref()]);
-    let target = arguments[2].to_string_lossy().to_lowercase();
-    let expected = format!("{}:{line}", source.display()).to_lowercase();
-    assert_eq!(target, expected);
-}
-
-#[test]
-fn the_editor_can_be_changed() {
-    let place = Place::new();
-    let folder = place.projects().join("synth");
-    NewProject::default().create(&folder).unwrap();
-    let default = daisybench::editor::Editors::find().choose(None);
-    let other = place.dir.path().join("another editor.exe");
-    std::fs::write(&other, "").unwrap();
-    place.change(|settings| settings.editor = Some(other));
-    let (mut window, launched) = place.open(Some(&folder));
-    window.state_mut().show_left(Left::Files);
-    pass(&mut window, 0.1);
-    let Some(default) = default else {
-        return; // a computer without any editor
-    };
-    choose(&mut window, "Text and code open in", &default.name);
-    pass(&mut window, 0.1);
-    // Follows the default from now on.
-    assert_eq!(place.settings().editor, None);
-    let at = file(&window, "board.json");
-    double_click(&mut window, at);
-    match launched.try_recv().unwrap() {
-        Launch::Program { program, .. } => assert_eq!(program, default.program),
-        launch => assert_eq!(launch, Launch::Windows(folder.join("board.json"))),
-    }
+    let lower_case = |path: &Path| path.to_string_lossy().to_lowercase();
+    assert_eq!(lower_case(&file), lower_case(&source));
 }
 
 /// It names the folder of DaisyBench on the PC where it was made.

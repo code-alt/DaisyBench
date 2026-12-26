@@ -25,12 +25,12 @@ use mcu_runtime::{BuildState, LogLine, LogSource, Project, Toolchain};
 use crate::bench::Bench;
 use crate::canvas::{Canvas, Selection, paint_screen};
 use crate::document::{Document, at};
-use crate::editor::{self, Editor, Editors, Launch};
 use crate::files::{self, Action, Contents, Files};
 use crate::keyboard::Keyboard;
 use crate::scope::{PinScope, Scope, Spectrum};
 use crate::settings::{OutputChoice, Settings};
 use crate::side::{Side, palette};
+use crate::system::{Launch, documents};
 use crate::theme;
 use crate::wizard::{Outcome, Wizard};
 
@@ -180,7 +180,6 @@ pub struct App {
     side: Side,
     left: Left,
     files: Files,
-    editors: Editors,
     launches: Option<Sender<Launch>>,
     /// The dialog for a new project, while it is open.
     wizard: Option<Wizard>,
@@ -243,7 +242,6 @@ impl App {
             side: Side::default(),
             left: Left::Parts,
             files: Files::default(),
-            editors: Editors::find(),
             launches: options.launches,
             wizard: None,
             scope: Scope::default(),
@@ -511,22 +509,6 @@ impl App {
         }
     }
 
-    fn editor(&self) -> Option<Editor> {
-        self.editors.choose(self.settings.editor.as_deref())
-    }
-
-    /// The project's folder, unless it is a single file among others.
-    fn project_folder(&self) -> Option<PathBuf> {
-        let project = self.project.as_ref()?;
-        let is_folder = project.single_file().is_none();
-        is_folder.then(|| project.directory().to_owned())
-    }
-
-    fn open_file(&mut self, file: &Path, line: Option<u32>) {
-        let (folder, editor) = (self.project_folder(), self.editor());
-        self.launch(editor::open(file, folder.as_deref(), line, editor.as_ref()));
-    }
-
     // --- Every frame ---------------------------------------------------------
 
     fn poll(&mut self, ctx: &Context) {
@@ -705,13 +687,17 @@ impl App {
         // Next to the last one, but not among the files of DaisyBench.
         let last = self.settings.projects_folder.clone();
         let beside = || {
-            let folder = self.project_folder()?;
+            let project = self.project.as_ref()?;
+            let folder = project
+                .single_file()
+                .is_none()
+                .then(|| project.directory())?;
             let home = mcu_runtime::home();
             let is_ours = home.is_some_and(|h| folder.starts_with(h));
             (!is_ours).then(|| folder.parent().map(Path::to_owned))?
         };
         let location = last.filter(|f| f.is_dir()).or_else(beside);
-        let location = location.or_else(editor::documents).unwrap_or_default();
+        let location = location.or_else(documents).unwrap_or_default();
         self.wizard = Some(Wizard::new(location, self.settings.new_project.clone()));
     }
 
@@ -809,7 +795,7 @@ impl App {
                     && ui.button("Show project folder").clicked()
                 {
                     let folder = project.directory().to_owned();
-                    self.launch(Launch::Explorer(folder));
+                    self.launch(Launch::Open(folder));
                     ui.close();
                 }
                 ui.separator();
@@ -1137,96 +1123,35 @@ impl App {
     /// The project's files. Other programs open them.
     fn files(&mut self, ui: &mut Ui) {
         let Some(project) = &self.project else { return };
-        let editor = self.editor();
         let folder = project.directory().to_owned();
         ui.add(egui::Label::new(RichText::new(project.name()).strong()).truncate())
             .on_hover_text(folder.display().to_string());
-        let mut launch = None;
-        ui.horizontal_wrapped(|ui| {
-            if let (Some(editor), Some(folder)) = (&editor, self.project_folder())
-                && editor.opens_folders()
-                && ui
-                    .button("Edit project")
-                    .on_hover_text(format!("Opens the whole project in {}", editor.name))
-                    .clicked()
-            {
-                launch = Some(editor.open_folder(&folder));
-            }
-            if ui
-                .button("Show folder")
-                .on_hover_text("Opens the folder in the Windows Explorer")
-                .clicked()
-            {
-                launch = Some(Launch::Explorer(folder));
-            }
-        });
-        if let Some(launch) = launch {
-            self.launch(launch);
+        let show = ui.button("Show folder");
+        if show
+            .on_hover_text("Opens the folder in the Windows Explorer")
+            .clicked()
+        {
+            self.launch(Launch::Open(folder));
         }
-        let action = ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
-            self.editor_choice(ui, editor.as_ref());
-            ui.separator();
-            ui.with_layout(Layout::top_down(Align::Min), |ui| {
-                let mut errors = BTreeMap::new();
-                let status = self.bench.as_ref().map(|b| b.live.firmware.status());
-                for diagnostic in status.unwrap_or_default().diagnostics {
-                    if let (Some(file), mcu_runtime::DiagnosticLevel::Error) =
-                        (diagnostic.file, diagnostic.level)
-                    {
-                        *errors.entry(files::key(&file)).or_default() += 1;
-                    }
-                }
-                let contents = Contents {
-                    project: self.project.as_ref()?,
-                    board: self.document.path(),
-                    errors: &errors,
-                    editor: editor.as_ref().map(|e| e.name.as_str()),
-                };
-                self.files.show(ui, &contents)
-            })
-            .inner
-        });
-        match action.inner {
-            Some(Action::Open(path)) => self.open_file(&path, None),
-            Some(Action::OpenWith(path)) => self.launch(Launch::Ask(path)),
-            Some(Action::ShowInExplorer(path)) => self.launch(Launch::Explorer(path)),
+        let mut errors = BTreeMap::new();
+        let status = self.bench.as_ref().map(|b| b.live.firmware.status());
+        for diagnostic in status.unwrap_or_default().diagnostics {
+            if let (Some(file), mcu_runtime::DiagnosticLevel::Error) =
+                (diagnostic.file, diagnostic.level)
+            {
+                *errors.entry(files::key(&file)).or_default() += 1;
+            }
+        }
+        let Some(project) = &self.project else { return };
+        let contents = Contents {
+            project,
+            board: self.document.path(),
+            errors: &errors,
+        };
+        match self.files.show(ui, &contents) {
+            Some(Action::Open(path)) => self.launch(Launch::Open(path)),
+            Some(Action::ShowInExplorer(path)) => self.launch(Launch::Select(path)),
             None => {}
-        }
-    }
-
-    /// From bottom to top.
-    fn editor_choice(&mut self, ui: &mut Ui, current: Option<&Editor>) {
-        let name = current.map_or("As Windows does", |e| e.name.as_str());
-        let mut choice = current.map(|e| e.program.clone());
-        let mut browse = false;
-        let list = ComboBox::from_id_salt("editor")
-            .selected_text(name)
-            .width(ui.available_width())
-            .truncate()
-            .show_ui(ui, |ui| {
-                let known = self.editors.all().chain(current);
-                let mut seen = BTreeSet::new();
-                for editor in known.filter(|e| seen.insert(&e.program)) {
-                    let value = Some(editor.program.clone());
-                    ui.selectable_value(&mut choice, value, &editor.name);
-                }
-                browse = ui.selectable_label(false, "Another program…").clicked();
-            });
-        let label = ui.label(
-            RichText::new("Text and code open in")
-                .small()
-                .color(theme::DIM),
-        );
-        list.response.labelled_by(label.id);
-        if browse {
-            let dialog = rfd::FileDialog::new().add_filter("Program", &["exe"]);
-            choice = dialog.pick_file().or(choice);
-        }
-        if choice.as_deref() != current.map(|e| e.program.as_path()) {
-            // The default may change later, and then this follows.
-            let default = self.editors.choose(None).map(|e| e.program);
-            self.settings.editor = choice.filter(|c| Some(c) != default.as_ref());
-            self.save_settings();
         }
     }
 
@@ -1326,8 +1251,8 @@ impl App {
                     let folder = folder.unwrap_or_default().display().to_string();
                     let text = text.strip_prefix(&folder).unwrap_or(&text);
                     let clicked = problem(ui, color, "Firmware", text);
-                    if let (true, Some(file)) = (clicked, &diagnostic.file) {
-                        open = Some((file.clone(), diagnostic.line));
+                    if clicked {
+                        open = diagnostic.file.clone();
                     }
                 }
                 for fault in &status.faults {
@@ -1357,8 +1282,8 @@ impl App {
         {
             self.canvas.selection = Selection::Pin(self.document.pin_ref(pin));
         }
-        if let Some((file, line)) = open {
-            self.open_file(&file, line);
+        if let Some(file) = open {
+            self.launch(Launch::Open(file));
         }
     }
 

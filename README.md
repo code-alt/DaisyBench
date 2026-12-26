@@ -36,7 +36,8 @@ The first time, it opens the demo and plays it through the default output at
 the window.
 
 File > New project starts one of your own, with a working volume knob or with
-nothing but the Daisy. The Files tab lists its files and opens them in your editor.
+nothing but the Daisy. The Files tab lists its files and opens them in your
+usual programs.
 
 ## Let an AI build it
 
