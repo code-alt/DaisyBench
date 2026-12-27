@@ -118,10 +118,15 @@ fn misbehaving_firmware_ends_with_status_1() {
     assert_eq!(status, Some(1), "{text}");
     assert!(text.contains("samples were NaN"), "{text}");
 
-    fs::write(dir.path().join("main.cpp"), "int main() { return x; }").unwrap();
+    fs::write(
+        dir.path().join("main.cpp"),
+        "int main() { return nothing; }",
+    )
+    .unwrap();
     let (status, text) = run(dir.path(), ". --output off --seconds 4", "");
     assert_eq!(status, Some(1), "{text}");
-    assert!(text.contains("main.cpp(1): error: 'x'"), "{text}");
+    assert!(text.contains("main.cpp(1): error: "), "{text}");
+    assert!(text.contains("'nothing'"), "{text}");
 }
 
 #[test]

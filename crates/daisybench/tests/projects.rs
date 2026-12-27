@@ -16,6 +16,12 @@ use eframe::egui::{Event, Key, Modifiers, Role};
 use egui_kittest::kittest::Queryable;
 use mcu_runtime::BuildState;
 
+/// How the guide of a project names a folder: without the name of the user.
+fn in_guide(path: &str) -> String {
+    let user = std::env::var("USERPROFILE").unwrap();
+    format!("`{}`", path.replace(&user, "%USERPROFILE%"))
+}
+
 /// A folder for projects, and settings that point there.
 struct Place {
     dir: tempfile::TempDir,
@@ -123,7 +129,7 @@ fn a_project_is_created_as_wished() {
     }
     assert!(!folder.join("Makefile").exists());
     let guide = std::fs::read_to_string(folder.join("AGENTS.md")).unwrap();
-    assert!(guide.contains(&format!("`{home}`")), "{guide}");
+    assert!(guide.contains(&in_guide(&home)), "{guide}");
 
     // The next one starts with the same wishes.
     let settings = place.settings();
@@ -252,7 +258,9 @@ fn a_project_from_another_computer_is_corrected() {
     let home = mcu_runtime::home().unwrap().display().to_string();
     let guide = folder.join("AGENTS.md");
     let text = std::fs::read_to_string(&guide).unwrap();
-    std::fs::write(&guide, text.replace(&home, r"D:\Somebody\DaisyBench")).unwrap();
+    let elsewhere = text.replace(&in_guide(&home), r"`D:\Somebody\DaisyBench`");
+    assert_ne!(elsewhere, text);
+    std::fs::write(&guide, elsewhere).unwrap();
 
     let (mut window, _) = place.open(Some(&folder));
     pass(&mut window, 0.1);

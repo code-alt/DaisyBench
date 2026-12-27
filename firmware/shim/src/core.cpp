@@ -13,6 +13,8 @@
 #include <windows.h>
 #include <xmmintrin.h>
 
+extern "C" IMAGE_DOS_HEADER __ImageBase;
+
 // The firmware's main(), renamed on the compiler command line.
 int daisybench_main();
 
@@ -60,7 +62,9 @@ const char* DescribeException(DWORD code)
         case EXCEPTION_INT_DIVIDE_BY_ZERO: return "integer division by zero";
         case EXCEPTION_STACK_OVERFLOW: return "stack overflow";
         case EXCEPTION_ILLEGAL_INSTRUCTION: return "illegal instruction";
-        case 0xE06D7363: return "uncaught C++ exception";
+        case 0xE06D7363: // Visual C++
+        case 0x20474343: // Clang
+            return "uncaught C++ exception";
         default: return "unexpected processor exception";
     }
 }
@@ -259,6 +263,22 @@ void ReleaseAligned(void* block)
     _aligned_free(block);
 }
 } // namespace
+
+std::span<uint32_t> SdramMemory()
+{
+    // The start of this DLL, where Windows expects a list of its sections.
+    char* const module   = reinterpret_cast<char*>(&__ImageBase);
+    const auto* headers  = reinterpret_cast<const IMAGE_NT_HEADERS*>(module + __ImageBase.e_lfanew);
+    const auto* sections = IMAGE_FIRST_SECTION(headers);
+    for(WORD i = 0; i < headers->FileHeader.NumberOfSections; i++)
+    {
+        const auto& section = sections[i];
+        if(std::strncmp(reinterpret_cast<const char*>(section.Name), ".sdram", sizeof(section.Name)) == 0)
+            return {reinterpret_cast<uint32_t*>(module + section.VirtualAddress),
+                    section.Misc.VirtualSize / sizeof(uint32_t)};
+    }
+    return {};
+}
 
 } // namespace daisybench
 

@@ -5,14 +5,18 @@ on this Windows PC and without hardware. You can design the circuit
 (`board.json`), write the firmware (`main.cpp`), and check both from the command
 line. Everything below works without a person at the screen.
 
-## Build the tools once
+## Find the tools
+
+In a download, `daisybench-test.exe` and the others are next to this file, and there
+is nothing to install or build. In a copy of the source code, build them once; they
+are then in `target\release`:
 
 ```powershell
 $env:PATH = "$env:USERPROFILE\.cargo\bin;$env:PATH"   # if cargo is not found
 cargo build --release --workspace
 ```
 
-The tools are then in `target\release`. Each has `--help`. With `--json` they
+Each has `--help`. With `--json` they
 print one JSON object, also when something goes wrong. Exit status: 0 is fine, 1
 means that the board or firmware has a problem, 2 that nothing could be run.
 

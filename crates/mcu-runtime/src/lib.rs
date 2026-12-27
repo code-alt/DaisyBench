@@ -24,7 +24,9 @@ mod session;
 
 pub use abi::MAX_BLOCK_SIZE;
 pub use clock::ClockMode;
-pub use compile::{Build, BuildError, Diagnostic, DiagnosticLevel, Toolchain, home};
+pub use compile::{
+    Build, BuildError, Diagnostic, DiagnosticLevel, Toolchain, bundled_compiler, home,
+};
 pub use engine::{AudioEngine, EngineControl, engine};
 pub use firmware::{
     AudioFormat, AudioProcessor, Fault, FaultKind, LoadError, MainLoop, MainState, start,

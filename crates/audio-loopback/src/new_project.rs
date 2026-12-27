@@ -51,6 +51,7 @@ const COMPLETION: &str = ".vscode/c_cpp_properties.json";
 const HOME_PHRASE: &str = "DaisyBench is in";
 /// Holds the path of DaisyBench in the settings of VS Code.
 const HOME_VARIABLE: &str = "DAISYBENCH_HOME";
+const USER_FOLDER: &str = r"%USERPROFILE%\";
 
 impl NewProject {
     /// Files that make up the project. None of them may exist already.
@@ -122,7 +123,7 @@ impl NewProject {
                 "the DaisyBench folder was not found; set DAISYBENCH_HOME to it".to_owned(),
             );
         }
-        let home = home.unwrap_or_default().display().to_string();
+        let home = home.unwrap_or_default();
 
         let name = folder.file_name().map_or_else(
             || "firmware".to_owned(),
@@ -141,8 +142,11 @@ impl NewProject {
                 .replace("\r\n", "\n")
                 .replace("\"PROJECT_NAME\"", &quoted(&name))
                 .replace("PROJECT_TARGET", &target)
-                .replace("PATH_OF_DAISYBENCH", &home)
-                .replace("\"PATH_WITH_SLASHES\"", &quoted(&with_slashes(&home)));
+                .replace("PATH_OF_DAISYBENCH", &path_for_guide(&home))
+                .replace("\"PATH_WITH_SLASHES\"", &quoted(&path_for_settings(&home)));
+            if file == COMPLETION {
+                contents = name_compiler(&contents, &home);
+            }
             if file == GUIDE {
                 // Only what is there.
                 for (included, row) in [
@@ -170,9 +174,48 @@ fn quoted(text: &str) -> String {
     Value::from(text).to_string()
 }
 
-/// How VS Code writes paths.
-fn with_slashes(path: &str) -> String {
+/// The path without the user's folder, which usually has their name in it. Projects
+/// get published, and nobody expects to find that there.
+fn in_user_folder(path: &Path) -> Option<String> {
+    let user = std::env::var("USERPROFILE").ok()?;
+    let path = path.display().to_string();
+    let start = path.get(..user.len())?;
+    let rest = path[start.len()..].strip_prefix('\\')?;
+    (!user.is_empty() && start.eq_ignore_ascii_case(&user)).then(|| rest.to_owned())
+}
+
+fn path_for_guide(path: &Path) -> String {
+    match in_user_folder(path) {
+        Some(rest) => format!("{USER_FOLDER}{rest}"),
+        None => path.display().to_string(),
+    }
+}
+
+/// VS Code has a syntax of its own for variables, and slashes.
+fn path_for_settings(path: &Path) -> String {
+    let path = match in_user_folder(path) {
+        Some(rest) => format!("${{env:USERPROFILE}}/{rest}"),
+        None => path.display().to_string(),
+    };
     path.replace('\\', "/")
+}
+
+/// If DaisyBench came with a compiler, VS Code can use it, too.
+fn name_compiler(settings: &str, home: &Path) -> String {
+    let Some(folder) = mcu_runtime::bundled_compiler(home) else {
+        return settings.to_owned();
+    };
+    let folder = match folder.strip_prefix(home) {
+        Ok(folder) => format!("${{{HOME_VARIABLE}}}/{}", folder.display()),
+        Err(_) => path_for_settings(&folder),
+    };
+    let compiler = quoted(&format!("{folder}/bin/clang++.exe"));
+    settings.replace(
+        r#""intelliSenseMode": "windows-msvc-x64""#,
+        &format!(
+            "\"compilerPath\": {compiler},\n      \"intelliSenseMode\": \"windows-clang-x64\""
+        ),
+    )
 }
 
 /// What is wrong with a name for a folder, if anything.
@@ -203,20 +246,20 @@ pub fn name_problem(name: &str) -> Option<&'static str> {
 /// after DaisyBench has moved. Returns whether anything had to be changed.
 pub fn update_home(folder: &Path) -> Result<bool, String> {
     match mcu_runtime::home() {
-        Some(home) => set_home(folder, &home.display().to_string()),
+        Some(home) => set_home(folder, &home),
         None => Ok(false),
     }
 }
 
-fn set_home(folder: &Path, home: &str) -> Result<bool, String> {
+fn set_home(folder: &Path, home: &Path) -> Result<bool, String> {
     let guide = |text: &str| {
         let old = home_in_guide(text)?;
-        Some(text.replace(old, home))
+        Some(text.replace(old, &path_for_guide(home)))
     };
     let completion = |text: &str| {
         let settings: Value = serde_json::from_str(text).ok()?;
         let old = settings["env"][HOME_VARIABLE].as_str()?;
-        Some(text.replace(&quoted(old), &quoted(&with_slashes(home))))
+        Some(text.replace(&quoted(old), &quoted(&path_for_settings(home))))
     };
     let guide = correct(&folder.join(GUIDE), guide)?;
     let completion = correct(&folder.join(COMPLETION), completion)?;
@@ -240,7 +283,7 @@ fn correct(path: &Path, change: impl Fn(&str) -> Option<String>) -> Result<bool,
 fn home_in_guide(text: &str) -> Option<&str> {
     let (_, rest) = text.split_once(HOME_PHRASE)?;
     let (path, _) = rest.trim_start().strip_prefix('`')?.split_once('`')?;
-    Path::new(path).is_absolute().then_some(path)
+    (path.starts_with(USER_FOLDER) || Path::new(path).is_absolute()).then_some(path)
 }
 
 #[cfg(test)]
@@ -282,8 +325,17 @@ mod tests {
         // An AI tool that opens the project has to find the full guide.
         let guide = read(&folder, GUIDE);
         let home = home_in_guide(&guide).unwrap();
-        assert_eq!(Path::new(home), mcu_runtime::home().unwrap());
-        assert!(Path::new(home).join(GUIDE).is_file());
+        assert_eq!(home, path_for_guide(&mcu_runtime::home().unwrap()));
+        let user = std::env::var("USERPROFILE").unwrap();
+        let full = home.replace("%USERPROFILE%", &user);
+        assert!(Path::new(&full).join(GUIDE).is_file(), "{full}");
+        // The project can be published without giving away who made it.
+        for file in std::fs::read_dir(&folder).unwrap().flatten() {
+            let text = std::fs::read_to_string(file.path()).unwrap_or_default();
+            assert!(!text.contains(&user), "{:?}: {text}", file.path());
+        }
+        let settings = read(&folder, COMPLETION);
+        assert!(!settings.contains(&user.replace('\\', "/")), "{settings}");
         for file in ["tests.json", "Makefile"] {
             assert!(guide.contains(&format!("| `{file}`")), "{guide}");
         }
@@ -335,6 +387,8 @@ mod tests {
         NewProject::default().create(dir.path()).unwrap();
         let settings: Value = serde_json::from_str(&read(dir.path(), COMPLETION)).unwrap();
         let home = settings["env"][HOME_VARIABLE].as_str().unwrap();
+        let user = std::env::var("USERPROFILE").unwrap();
+        let home = &home.replace("${env:USERPROFILE}", &user);
         let settings = &settings["configurations"][0];
         let list = |key: &str| -> Vec<String> {
             let values = settings[key].as_array().unwrap().iter();
@@ -375,14 +429,15 @@ mod tests {
         let [guide, settings] = [GUIDE, COMPLETION].map(|file| read(folder, file));
 
         let elsewhere = r"D:\Sam's tools\DaisyBench-main";
-        assert!(set_home(folder, elsewhere).unwrap());
+        assert!(set_home(folder, elsewhere.as_ref()).unwrap());
         assert_eq!(home_in_guide(&read(folder, GUIDE)), Some(elsewhere));
         let moved = read(folder, COMPLETION);
         assert!(
             moved.contains(r#""D:/Sam's tools/DaisyBench-main""#),
             "{moved}"
         );
-        assert!(!set_home(folder, elsewhere).unwrap(), "nothing left to do");
+        let again = set_home(folder, elsewhere.as_ref()).unwrap();
+        assert!(!again, "nothing left to do");
 
         // Notes of one's own stay, and everything comes back.
         let notes = "\r\n## Mine\r\nKeep it quiet.\r\n";
@@ -404,8 +459,26 @@ mod tests {
             )
         };
         std::fs::write(dir.path().join(GUIDE), guide(r"C:\Users\Ann\DaisyBench")).unwrap();
-        assert!(set_home(dir.path(), r"E:\bench").unwrap());
+        assert!(set_home(dir.path(), r"E:\bench".as_ref()).unwrap());
         assert_eq!(read(dir.path(), GUIDE), guide(r"E:\bench"));
+    }
+
+    /// Projects from before the user's folder was left out get rid of it.
+    #[test]
+    fn names_of_users_disappear() {
+        let user = std::env::var("USERPROFILE").unwrap();
+        let bench = Path::new(&user).join("Bench");
+        assert_eq!(path_for_guide(&bench), r"%USERPROFILE%\Bench");
+        assert_eq!(path_for_settings(&bench), "${env:USERPROFILE}/Bench");
+        for other in [format!("{user}2\\Bench"), r"D:\Bench".to_owned(), user] {
+            assert_eq!(path_for_guide(other.as_ref()), other);
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let guide = format!("DaisyBench is in\n`{}`\n", bench.display());
+        std::fs::write(dir.path().join(GUIDE), guide).unwrap();
+        assert!(set_home(dir.path(), &bench).unwrap());
+        let guide = "DaisyBench is in\n`%USERPROFILE%\\Bench`\n";
+        assert_eq!(read(dir.path(), GUIDE), guide);
     }
 
     #[test]

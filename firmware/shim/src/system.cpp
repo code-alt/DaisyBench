@@ -4,7 +4,6 @@
 
 #include "core.h"
 #include "dev/sdram.h"
-#include "daisybench_sdram.h"
 #include "per/qspi.h"
 #include "per/rng.h"
 #include "per/tim.h"
@@ -313,10 +312,6 @@ bool Random::IsReady()
 
 } // namespace daisy
 
-// The linker sorts by what follows the dollar sign, so these enclose the rest.
-__declspec(allocate(".sdram$a")) uint32_t sdram_begin[4];
-__declspec(allocate(".sdram$z")) uint32_t sdram_end[4];
-
 /** Reports early use, then fills the memory with noise, as it is not cleared at
  *  power-up. The noise is the same every time. */
 SdramHandle::Result SdramHandle::Init()
@@ -325,19 +320,16 @@ SdramHandle::Result SdramHandle::Init()
     if(ready)
         return Result::OK;
     ready = true;
-    // Declared volatile because the compiler sees two unrelated arrays.
-    uint32_t* volatile begin = sdram_begin;
-    uint32_t* volatile end   = sdram_end;
-    uint32_t* const    last  = end;
-    if(std::any_of(static_cast<uint32_t*>(begin), last, [](uint32_t word) { return word != 0; }))
+    const std::span<uint32_t> memory = daisybench::SdramMemory();
+    if(std::any_of(memory.begin(), memory.end(), [](uint32_t word) { return word != 0; }))
         daisybench::Report(DB_FAULT_EARLY_SDRAM, "a constructor");
     uint32_t noise = 0x9e3779b9;
-    for(uint32_t* word = begin; word < last; word++)
+    for(uint32_t& word : memory)
     {
         noise ^= noise << 13;
         noise ^= noise >> 17;
         noise ^= noise << 5;
-        *word = noise;
+        word = noise;
     }
     return Result::OK;
 }

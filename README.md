@@ -15,20 +15,15 @@ would flash to the board, with live audio and MIDI.
 | 3 | `audio-loopback`: real-time audio and MIDI through `cpal` and `midir` | Done |
 | 4 | `daisybench`: breadboard editor, scopes, FFT, MIDI keyboard and OLED preview | Done |
 
-## Set up (Windows 10 or 11)
+## Get it (Windows 10 or 11, 64 bit)
 
-1. Install Visual Studio or its Build Tools with the "Desktop development with
-   C++" workload. Rust uses its linker, and your firmware is built with its
-   compiler.
-2. Install Rust from <https://rustup.rs>. Open a new terminal afterwards so that
-   `cargo` is on the `PATH`. The right toolchain is chosen by
-   `rust-toolchain.toml`.
+1. Download `DaisyBench-…-windows.zip` from the
+   [latest release](https://github.com/code-alt/DaisyBench/releases/latest).
+2. Extract it to a folder of yours, such as Documents.
+3. Open `daisybench.exe` in it.
 
-## Open the workbench
-
-```powershell
-cargo run --release -p daisybench
-```
+There is nothing to install: the C++ compiler for your firmware is included. Windows
+may warn about the program because it is not signed; choose More info > Run anyway.
 
 The first time, it opens the demo and plays it through the default output at
 -12 dB. The input is off; choose a test tone, a WAV file or a device under
@@ -48,9 +43,17 @@ the firmware, and check the result without making a sound. New projects get
 instructions of their own. Keep the project open in the workbench, and you see and
 hear each change as it is saved.
 
-## Build, test and run without a window
+## Build it yourself
+
+1. Install Visual Studio or its Build Tools with the "Desktop development with C++"
+   workload. Rust uses its linker, and your firmware is built with its compiler.
+2. Install Rust from <https://rustup.rs>, and open a new terminal afterwards. The
+   right toolchain is chosen by `rust-toolchain.toml`.
 
 ```powershell
+# The workbench
+cargo run --release -p daisybench
+
 cargo build --workspace
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
@@ -87,13 +90,18 @@ crates/mcu-runtime/  compiles, runs and hot-swaps firmware
 crates/sim-devices/  knobs, buttons, LEDs, displays and automation
 crates/audio-loopback/  test signals, live audio and MIDI; daisybench-test and daisybench-live
 crates/daisybench/   the window
+scripts/package.ps1  makes the download, with a compiler in it
 ```
 
 Each folder has a README of its own.
 
 Every directory in `crates/` is a workspace member automatically.
 
+To publish a new version, change it in `Cargo.toml` and push a tag such as `v0.2.0`.
+GitHub then tests it, builds the download and adds it to the releases.
+
 ## License
 
 [MIT](LICENSE). The parts of libDaisy and DaisySP in `firmware/third_party` are also
-under the MIT license, with their own copyright notices.
+under the MIT license, with their own copyright notices. Downloads include
+[LLVM-MinGW](https://github.com/mstorsjo/llvm-mingw), with its licenses in `compiler`.

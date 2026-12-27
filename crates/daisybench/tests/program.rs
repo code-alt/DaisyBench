@@ -47,7 +47,7 @@ fn it_takes_pictures() {
     assert!(picture.starts_with(b"\x89PNG") && picture.len() > 20_000);
 
     // Broken firmware still gives a picture, with the errors in it.
-    std::fs::write(project.join("main.cpp"), "int main() { return x; }").unwrap();
+    std::fs::write(project.join("main.cpp"), "int main() { return nothing; }").unwrap();
     let output = daisybench(&project, &[".", "--screenshot", "broken.png"]);
     assert_eq!(output.status.code(), Some(0));
     assert!(project.join("broken.png").exists());

@@ -34,6 +34,12 @@ tempfile = "3"
 thiserror = "2"
 windows-sys = "0.61"
 
+# Programs that are given to others must not contain the paths of the PC that built
+# them, which usually have someone's name in them.
+[profile.release]
+trim-paths = "all"
+strip = true
+
 # Live audio and the display need some optimization even while developing.
 [profile.dev]
 opt-level = 1

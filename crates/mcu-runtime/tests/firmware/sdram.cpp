@@ -12,11 +12,13 @@ struct Buffer
 };
 
 DaisySeed                   hw;
-namespace
+// Not static, or the compiler could see that it need not use the memory at all.
+namespace memory
 {
 Buffer DSY_SDRAM_BSS buffer;
 }
-static uint32_t DSY_SDRAM_BSS words[1000][1000];
+using memory::buffer;
+uint32_t DSY_SDRAM_BSS words[1000][1000];
 int                           plain = 5;
 
 int main()

@@ -1,7 +1,5 @@
 // Behaves in the way selected by the voltage on A0, in steps of 0.1 V, so that
 // one build covers many tests. The audio callback halves the input.
-#include <stdexcept>
-
 #include "daisy_seed.h"
 
 using namespace daisy;
@@ -48,7 +46,7 @@ void Callback(AudioHandle::InterleavingInputBuffer  in,
         case kDelayInCallback: System::Delay(1); break;
         case kPrintInCallback: hw.PrintLine("from the callback"); break;
         case kCrashInCallback: *bad_pointer = 1; break;
-        case kThrowInCallback: throw std::runtime_error("oops");
+        case kThrowInCallback: throw 5;
         default: break;
     }
     for(size_t i = 0; i < size; i++)
@@ -93,7 +91,7 @@ int main(void)
     switch(behaviour)
     {
         case kCrashInMain: *bad_pointer = 1; break;
-        case kDivideByZeroInMain: counter = 1 / zero; break;
+        case kDivideByZeroInMain: counter = 100 / zero; break;
         case kOverflowStackInMain: counter = Recurse(0); break;
         case kSpinForever:
             while(1)

@@ -10,14 +10,16 @@ cargo build -p mcu-runtime
 cargo test -p mcu-runtime
 ```
 
-The tests compile small firmwares, so they need Visual C++ (see the main README).
+The tests compile small firmwares, so they need Visual C++ (see the main README), or
+Clang: `DAISYBENCH_COMPILER` can name an unpacked
+[LLVM-MinGW](https://github.com/mstorsjo/llvm-mingw), which is what downloads include.
 The first build also compiles the shim, libDaisy and DaisySP into
 `target\firmware`, which is reused until one of their files changes.
 
 ## Parts
 
 - `Project` finds the source code and reads `daisybench.json`.
-- `Toolchain` locates Visual C++, compiles, and returns errors with file and line.
+- `Toolchain` locates a compiler, compiles, and returns errors with file and line.
   Set `DAISYBENCH_HOME` to the repository if a program is run from elsewhere.
 - `start` loads a build and splits it into a `MainLoop`, with a thread of its own,
   and an `AudioProcessor`.

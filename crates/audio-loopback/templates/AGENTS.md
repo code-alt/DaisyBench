@@ -4,8 +4,9 @@ This project is developed on DaisyBench, a virtual workbench that runs the
 firmware and a simulated board on this PC, without hardware. DaisyBench is in
 `PATH_OF_DAISYBENCH`
 
-Read `AGENTS.md` in that folder first; it is the full guide. (The path is corrected
-when this project is opened in DaisyBench on another PC.)
+Read `AGENTS.md` in that folder first; it is the full guide. (`%USERPROFILE%` is
+`$env:USERPROFILE` in PowerShell. The path is corrected when this project is opened in
+DaisyBench on another PC.)
 
 | File | Contents |
 | --- | --- |
@@ -17,8 +18,9 @@ when this project is opened in DaisyBench on another PC.)
 
 ## Check your work
 
-The tools are in `target\release` of the DaisyBench folder. If they are missing, run
-`cargo build --release --workspace` there. From this folder:
+The tools are in the DaisyBench folder or, if it is a copy of the source code, in its
+`target\release`; `cargo build --release --workspace` makes them there. From this
+folder:
 
 ```text
 board-check check board.json --json

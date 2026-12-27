@@ -1,6 +1,8 @@
 // Internal services shared by the desktop peripheral implementations.
 #pragma once
 
+#include <span>
+
 #include "daisybench_abi.h"
 #include "daisy_core.h"
 
@@ -21,6 +23,9 @@ uint64_t Now();
 
 /** Suspends the main loop. In the audio callback this is a reported fault. */
 void WaitUntil(uint64_t time_us);
+
+/** Everything that is marked DSY_SDRAM_BSS. */
+std::span<uint32_t> SdramMemory();
 
 /** Accounts for time the CPU would spend waiting, e.g. for a bus transfer.
  *  Short waits add up until they are worth sleeping for. */

@@ -3,12 +3,10 @@
 // stored there, and nothing may use it before hw.Init().
 #pragma once
 
-#if defined(_MSC_VER)
-// Naming the sections with bss_seg keeps them out of the DLL file.
-#pragma bss_seg(push, ".sdram$a")
-#pragma bss_seg(".sdram$m")
-#pragma bss_seg(".sdram$z")
+#if defined(_WIN32)
+// Naming the section with bss_seg keeps it out of the DLL file.
+#pragma bss_seg(push, ".sdram")
 #pragma bss_seg(pop)
 #undef DSY_SDRAM_BSS
-#define DSY_SDRAM_BSS __declspec(allocate(".sdram$m"))
+#define DSY_SDRAM_BSS __declspec(allocate(".sdram"))
 #endif

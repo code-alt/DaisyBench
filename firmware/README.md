@@ -92,8 +92,9 @@ still be too slow there.
 The callback runs on another thread than `main`, not in an interrupt that pauses
 it. Share data with `std::atomic`, which is right for hardware as well.
 
-The compiler is Visual C++, which lacks some GCC extensions, such as `__asm__`
-and variable-length arrays.
+Downloads of DaisyBench come with Clang, which knows most GCC extensions. Without its
+`compiler` folder, Visual C++ is used, which lacks some, such as `__asm__` and
+variable-length arrays.
 
 Mistakes that hardware answers with dropouts or a crash are reported instead:
 heap use, delays, bus transfers and printing in the audio callback, SDRAM

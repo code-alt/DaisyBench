@@ -176,11 +176,15 @@ fn mistakes_exit_with_status_2() {
         assert_eq!(output.status.code(), Some(2), "{arguments:?}: {text}");
         assert!(text.contains(complaint), "{arguments:?}: {text}");
     }
-    fs::write(dir.path().join("main.cpp"), "int main() { return x; }").unwrap();
+    fs::write(
+        dir.path().join("main.cpp"),
+        "int main() { return nothing; }",
+    )
+    .unwrap();
     let (output, text) = run(dir.path(), &["."]);
     assert_eq!(output.status.code(), Some(2), "{text}");
     assert!(
-        text.contains("main.cpp(1): error: 'x': undeclared"),
+        text.contains("main.cpp(1): error: ") && text.contains("'nothing'"),
         "{text}"
     );
 }
@@ -205,7 +209,11 @@ fn errors_are_available_as_json() {
     assert_eq!(output.status.code(), Some(2));
     assert_eq!(json(&output)["error"], "unknown option --colour");
 
-    fs::write(dir.path().join("main.cpp"), "\nint main() { return x; }").unwrap();
+    fs::write(
+        dir.path().join("main.cpp"),
+        "\nint main() { return nothing; }",
+    )
+    .unwrap();
     for arguments in [&[".", "--json"][..], &["inspect", ".", "--json"]] {
         let (output, _) = run(dir.path(), arguments);
         assert_eq!(output.status.code(), Some(2));
@@ -214,7 +222,7 @@ fn errors_are_available_as_json() {
         assert_eq!(first["level"], "error");
         assert_eq!(first["line"], 2);
         assert!(first["file"].as_str().unwrap().ends_with("main.cpp"));
-        assert!(first["message"].as_str().unwrap().contains("'x'"));
+        assert!(first["message"].as_str().unwrap().contains("'nothing'"));
     }
 }
 
@@ -383,19 +391,21 @@ fn it_finds_itself_on_another_computer() {
         .output()
         .unwrap();
     assert_eq!(output.status.code(), Some(0), "{output:?}");
+    let user = std::env::var("USERPROFILE").unwrap();
     let builder = std::path::absolute(&repository).unwrap();
-    let builder = builder.display().to_string();
-    for (file, home) in [
-        ("AGENTS.md", home.display().to_string()),
-        (
-            ".vscode/c_cpp_properties.json",
-            home.display().to_string().replace('\\', "/"),
-        ),
+    for (file, variable) in [
+        ("AGENTS.md", "%USERPROFILE%"),
+        (".vscode/c_cpp_properties.json", "${env:USERPROFILE}"),
     ] {
+        let written = |path: &Path| {
+            let path = path.display().to_string().replace(&user, variable);
+            path.replace('\\', "/")
+        };
         let text = fs::read_to_string(dir.path().join("synth").join(file)).unwrap();
-        assert!(text.contains(&home), "{text}");
-        assert!(!text.contains(&builder), "{text}");
-        assert!(!text.contains(&builder.replace('\\', "/")), "{text}");
+        let text = text.replace('\\', "/");
+        assert!(text.contains(&written(&home)), "{text}");
+        assert!(!text.contains(&written(&builder)), "{text}");
+        assert!(!text.contains(&user.replace('\\', "/")), "{text}");
     }
 }
 

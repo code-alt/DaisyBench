@@ -22,8 +22,8 @@ cargo run --release -p daisybench -- firmware\expression_delay --silent
 cargo run --release -p daisybench -- firmware\expression_delay --screenshot board.png
 ```
 
-The program is `target\release\daisybench.exe`. It needs Visual Studio's C++
-compiler to build firmware, like the rest of the repository.
+The program is `target\release\daisybench.exe`. It builds firmware with the compiler
+in the `compiler` folder that downloads have, or else with Visual Studio's.
 
 ## A first project
 
