@@ -72,6 +72,10 @@ A double click opens a file under Code, in the middle. The editor there is a sim
 colours, line numbers, search with Ctrl+F, and red lines where the compiler found an
 error. Click an error under Problems to get to its line. Ctrl+S saves everything.
 
+If there are more tabs than fit, turn the mouse wheel over them, or choose a file from
+the list at their right end. The middle mouse button closes a tab, and a right click
+offers to close all others.
+
 To work in your own editor, tick "Use my own editor". Files then open in the program that
 Windows uses for them, the same as in the Explorer. Changes are noticed either way.
 Right-clicking a file shows it in the Explorer or copies its path.

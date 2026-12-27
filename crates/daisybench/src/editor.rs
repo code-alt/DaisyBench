@@ -5,10 +5,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::SystemTime;
 
+use eframe::egui::scroll_area::ScrollBarVisibility;
 use eframe::egui::text::{CCursor, CCursorRange, LayoutJob};
 use eframe::egui::{
-    Align2, Color32, FontId, Frame, Galley, Id, Key, Margin, Modifiers, Rect, RichText, ScrollArea,
-    Sense, TextBuffer, TextEdit, TextFormat, Ui, pos2, vec2,
+    Align2, Button, Color32, Direction, FontId, Frame, Galley, Id, Key, Layout, Margin, Modifiers,
+    Rect, Response, RichText, Role, ScrollArea, Sense, Shape, Stroke, TextBuffer, TextEdit,
+    TextFormat, TextStyle, TextWrapMode, Ui, UiBuilder, Vec2, WidgetInfo, WidgetText, pos2, vec2,
 };
 
 use crate::files::key;
@@ -18,6 +20,11 @@ const FONT: FontId = FontId::monospace(13.0);
 /// Room for the numbers of the lines.
 const GUTTER: f32 = 48.0;
 const TAB: &str = "    ";
+const TAB_HEIGHT: f32 = 30.0;
+/// Longer names are cut off.
+const LONGEST_TITLE: f32 = 180.0;
+/// Room for the button with the list of all tabs.
+const LIST_WIDTH: f32 = 30.0;
 /// Larger files are not something to edit here.
 const LARGEST: u64 = 1 << 20;
 
@@ -46,6 +53,10 @@ pub struct Editor {
     /// What is being searched for, while the field for it is open.
     search: Option<String>,
     focus_search: bool,
+    /// Moves the current tab into view, once.
+    reveal: bool,
+    /// Room for the tabs when they were last shown.
+    room: f32,
     /// Asks about unsaved changes before this file is closed.
     closing: Option<usize>,
     /// What went wrong, until somebody asks.
@@ -58,6 +69,14 @@ pub enum Wish {
     Save,
     /// Opens it in the user's own editor.
     OpenElsewhere(PathBuf),
+}
+
+/// What the user wants to do with the tabs.
+enum TabWish {
+    Show(usize),
+    Close(usize),
+    CloseOthers(usize),
+    CloseAll,
 }
 
 fn modified(path: &Path) -> Option<SystemTime> {
@@ -131,6 +150,7 @@ impl Editor {
                 self.files.len() - 1
             }
         };
+        self.reveal = true;
         if let Some(line) = line {
             let text = &self.files[self.current].text;
             let mut start = 0;
@@ -186,77 +206,194 @@ impl Editor {
         }
     }
 
-    pub fn show(&mut self, ui: &mut Ui, marks: &Marks) -> Option<Wish> {
-        let mut wish = None;
-        self.tabs(ui, &mut wish);
+    pub fn show(&mut self, ui: &mut Ui, marks: &Marks) {
         if ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::F)) && !self.is_empty() {
-            self.search.get_or_insert_default();
-            self.focus_search = true;
+            self.find_something();
         }
-        self.search_bar(ui);
         if self.files.is_empty() {
-            ui.add_space(12.0);
-            let text = "Double-click a file in the Files tab on the left to edit it here.";
-            ui.label(RichText::new(text).color(theme::DIM));
-            return wish;
+            bar(ui, |ui| {
+                let text = "Double-click a file in the Files tab on the left to edit it here.";
+                ui.label(RichText::new(text).color(theme::DIM));
+            });
+            return;
         }
+        // The tabs, the bars and the text touch each other.
+        ui.spacing_mut().item_spacing.y = 0.0;
+        self.tabs(ui);
+        self.closing_question(ui);
+        self.search_bar(ui);
         self.text(ui, marks);
+    }
+
+    fn find_something(&mut self) {
+        self.search.get_or_insert_default();
+        self.focus_search = true;
+    }
+
+    /// The buttons for the current file, from right to left.
+    pub fn actions(&mut self, ui: &mut Ui) -> Option<Wish> {
+        let path = self.files.get(self.current)?.path.clone();
+        let mut wish = None;
+        let hint = "Opens the file in the program that Windows uses for it";
+        let elsewhere = ui.button("Open in my editor").on_hover_text(hint);
+        if elsewhere.clicked() {
+            wish = Some(Wish::OpenElsewhere(path));
+        }
+        if ui.button("Find").on_hover_text("Ctrl+F").clicked() {
+            self.find_something();
+        }
+        let is_dirty = self.files.iter().any(OpenFile::is_dirty);
+        let save = ui.add_enabled(is_dirty, Button::new("Save"));
+        let save = save
+            .on_hover_text("Saves everything (Ctrl+S)")
+            .on_disabled_hover_text("Everything is saved");
+        if save.clicked() {
+            wish = Some(Wish::Save);
+        }
         wish
     }
 
-    fn tabs(&mut self, ui: &mut Ui, wish: &mut Option<Wish>) {
-        if self.files.is_empty() {
-            return;
+    /// One row of tabs. What does not fit can be scrolled to, or chosen from a list.
+    fn tabs(&mut self, ui: &mut Ui) {
+        let size = vec2(ui.available_width(), TAB_HEIGHT);
+        let (row, _) = ui.allocate_exact_size(size, Sense::hover());
+        let line = ui.visuals().widgets.noninteractive.bg_stroke;
+        ui.painter().hline(row.x_range(), row.bottom() - 0.5, line);
+
+        let titles: Vec<_> = (0..self.files.len()).map(|i| self.title(ui, i)).collect();
+        let width: f32 = titles.iter().map(|title| tab_width(title)).sum();
+        let mut wish = None;
+        let mut place = row;
+        if width > row.width() {
+            place.set_right(row.right() - LIST_WIDTH);
+            let rest = Rect::from_min_max(place.right_top(), row.max);
+            wish = self.list(ui, rest);
         }
-        let mut close = None;
-        ui.horizontal_wrapped(|ui| {
-            for (index, file) in self.files.iter().enumerate() {
-                let name = file.name();
-                let title = if file.is_dirty() {
-                    format!("{name} •")
-                } else {
-                    name.clone()
-                };
-                let tab = ui.selectable_label(index == self.current, title);
-                if tab.on_hover_text(file.path.display().to_string()).clicked() {
-                    self.current = index;
-                }
-                let button = ui.small_button("×");
-                button.widget_info(|| {
-                    let label = format!("Close {name}");
-                    eframe::egui::WidgetInfo::labeled(eframe::egui::Role::Button, true, label)
+        let mut ui = ui.new_child(UiBuilder::new().max_rect(place));
+        ui.spacing_mut().item_spacing.x = 0.0;
+        // The mouse wheel moves them sideways.
+        ui.style_mut().always_scroll_the_only_direction = true;
+        let old_room = std::mem::replace(&mut self.room, place.width());
+        let reveal = std::mem::take(&mut self.reveal) || old_room != self.room;
+        ScrollArea::horizontal()
+            .id_salt("tabs")
+            .auto_shrink([false, false])
+            .scroll_bar_visibility(ScrollBarVisibility::AlwaysHidden)
+            .show(&mut ui, |ui| {
+                ui.horizontal(|ui| {
+                    for (index, (file, title)) in self.files.iter().zip(titles).enumerate() {
+                        let is_current = index == self.current;
+                        let (tab, close) = tab(ui, file, title, is_current);
+                        if is_current && reveal {
+                            tab.scroll_to_me(None);
+                        }
+                        if tab.clicked() {
+                            wish = Some(TabWish::Show(index));
+                        }
+                        if close.clicked() || tab.middle_clicked() {
+                            wish = Some(TabWish::Close(index));
+                        }
+                        tab.context_menu(|ui| {
+                            if ui.button("Close").clicked() {
+                                wish = Some(TabWish::Close(index));
+                            }
+                            let hint = "Files that are not saved stay open";
+                            let others = ui.button("Close others").on_hover_text(hint);
+                            if others.clicked() {
+                                wish = Some(TabWish::CloseOthers(index));
+                            }
+                            if ui.button("Close all").on_hover_text(hint).clicked() {
+                                wish = Some(TabWish::CloseAll);
+                            }
+                        });
+                    }
                 });
-                if button.clicked() {
-                    close = Some(index);
-                }
-                ui.add_space(6.0);
+            });
+        match wish {
+            Some(TabWish::Show(index)) => {
+                self.current = index;
+                self.reveal = true;
             }
-            ui.separator();
-            if ui.button("Save").on_hover_text("Ctrl+S").clicked() {
-                *wish = Some(Wish::Save);
-            }
-            if ui.button("Find").on_hover_text("Ctrl+F").clicked() {
-                self.search.get_or_insert_default();
-                self.focus_search = true;
-            }
-            let elsewhere = ui.button("Open in my editor");
-            if elsewhere
-                .on_hover_text("Opens the file in the program that Windows uses for it")
-                .clicked()
-                && let Some(file) = self.files.get(self.current)
-            {
-                *wish = Some(Wish::OpenElsewhere(file.path.clone()));
-            }
-        });
-        if let Some(index) = close {
-            if self.files[index].is_dirty() {
+            Some(TabWish::Close(index)) if self.files[index].is_dirty() => {
+                self.current = index;
+                self.reveal = true;
                 self.closing = Some(index);
-            } else {
-                self.remove(index);
             }
+            Some(TabWish::Close(index)) => self.remove(index),
+            Some(TabWish::CloseOthers(index)) => {
+                self.current = index;
+                self.close_saved(Some(index));
+            }
+            Some(TabWish::CloseAll) => self.close_saved(None),
+            None => {}
         }
-        self.closing_question(ui);
-        ui.separator();
+    }
+
+    /// The name on a tab, with the folder if there are several of that name.
+    fn title(&self, ui: &Ui, index: usize) -> Arc<Galley> {
+        let file = &self.files[index];
+        let name = file.name();
+        let font = TextStyle::Button.resolve(ui.style());
+        let mut job = LayoutJob::default();
+        // The colour is that of the tab.
+        let format = TextFormat::simple(font.clone(), Color32::PLACEHOLDER);
+        job.append(&name, 0.0, format);
+        let is_same = |(other, f): (usize, &OpenFile)| other != index && f.name() == name;
+        if self.files.iter().enumerate().any(is_same)
+            && let Some(folder) = file.path.parent().and_then(Path::file_name)
+        {
+            let format = TextFormat::simple(font, theme::DIM);
+            job.append(&folder.to_string_lossy(), 8.0, format);
+        }
+        let wrap = Some(TextWrapMode::Truncate);
+        WidgetText::from(job).into_galley(ui, wrap, LONGEST_TITLE, TextStyle::Button)
+    }
+
+    /// All open files, below a button at the end of the tabs.
+    fn list(&self, ui: &mut Ui, place: Rect) -> Option<TabWish> {
+        let mut wish = None;
+        let layout = Layout::centered_and_justified(Direction::LeftToRight);
+        let mut ui = ui.new_child(UiBuilder::new().max_rect(place.shrink(3.0)).layout(layout));
+        ui.spacing_mut().button_padding.x = 0.0;
+        let menu = ui.menu_button("", |ui| {
+            ScrollArea::vertical().max_height(400.0).show(ui, |ui| {
+                for (index, file) in self.files.iter().enumerate() {
+                    let mark = if file.is_dirty() { " •" } else { "" };
+                    let title = format!("{}{mark}", file.name());
+                    let entry = ui.selectable_label(index == self.current, title);
+                    if entry
+                        .on_hover_text(file.path.display().to_string())
+                        .clicked()
+                    {
+                        wish = Some(TabWish::Show(index));
+                    }
+                }
+            });
+        });
+        let button = menu.response;
+        let name = "All open files";
+        button.widget_info(|| WidgetInfo::labeled(Role::Button, true, name));
+        let center = button.rect.center();
+        let corners = [vec2(-4.5, -2.5), vec2(4.5, -2.5), vec2(0.0, 3.0)];
+        let corners = corners.map(|corner| center + corner).to_vec();
+        ui.painter()
+            .add(Shape::convex_polygon(corners, theme::TEXT, Stroke::NONE));
+        button.on_hover_text(name);
+        wish
+    }
+
+    /// Closes all files but this one and those that are not saved.
+    fn close_saved(&mut self, except: Option<usize>) {
+        let files = self.files.iter().enumerate();
+        let keep: Vec<bool> = files
+            .map(|(index, file)| Some(index) == except || file.is_dirty())
+            .collect();
+        let before = keep.iter().take(self.current).filter(|keep| **keep).count();
+        let mut keep = keep.into_iter();
+        self.files.retain(|_| keep.next().unwrap_or(true));
+        self.current = before.min(self.files.len().saturating_sub(1));
+        self.reveal = true;
+        self.closing = None;
     }
 
     fn remove(&mut self, index: usize) {
@@ -265,6 +402,7 @@ impl Editor {
             self.current = self.current.saturating_sub(1);
         }
         self.current = self.current.min(self.files.len().saturating_sub(1));
+        self.reveal = true;
         self.closing = None;
     }
 
@@ -274,7 +412,7 @@ impl Editor {
             self.closing = None;
             return;
         };
-        ui.horizontal(|ui| {
+        bar(ui, |ui| {
             ui.colored_label(theme::WARNING, format!("{name} is not saved."));
             let save = ui.button("Save and close").clicked();
             let discard = ui.button("Close without saving").clicked();
@@ -300,7 +438,7 @@ impl Editor {
         };
         let id = text_id(&file.path);
         let mut is_open = true;
-        ui.horizontal(|ui| {
+        bar(ui, |ui| {
             let label = ui.label("Find");
             let field = ui.add(TextEdit::singleline(search).desired_width(200.0));
             let field = field.labelled_by(label.id);
@@ -347,13 +485,10 @@ impl Editor {
                 ui.memory_mut(|m| m.request_focus(id));
             }
         }
-        let area = ui.available_rect_before_wrap();
-        ui.painter().rect_filled(area, 2.0, theme::BACKGROUND);
         let file_key = key(&file.path);
-        ScrollArea::both()
-            .id_salt(id)
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
+        let area = ScrollArea::both().id_salt(id).auto_shrink([false, false]);
+        Frame::NONE.fill(theme::BACKGROUND).show(ui, |ui| {
+            area.show(ui, |ui| {
                 let view = ui.clip_rect();
                 let colored = &mut file.colored;
                 let mut layout = |ui: &Ui, text: &dyn TextBuffer, _: f32| -> Arc<Galley> {
@@ -387,7 +522,76 @@ impl Editor {
                     marks.get(&(file_key.clone(), line))
                 });
             });
+        });
     }
+}
+
+/// A row between the tabs and the text.
+fn bar(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui)) {
+    Frame::NONE
+        .inner_margin(Margin::symmetric(8, 6))
+        .show(ui, |ui| ui.horizontal(add_contents));
+}
+
+fn tab_width(title: &Galley) -> f32 {
+    title.size().x + 44.0
+}
+
+/// A tab, and the button in it that closes it. The current one looks like a part of the
+/// text below.
+fn tab(ui: &mut Ui, file: &OpenFile, title: Arc<Galley>, is_current: bool) -> (Response, Response) {
+    let size = vec2(tab_width(&title), TAB_HEIGHT);
+    let (rect, tab) = ui.allocate_exact_size(size, Sense::click());
+    let cross = Rect::from_center_size(
+        pos2(rect.right() - 16.0, rect.center().y),
+        Vec2::splat(18.0),
+    );
+    let close = ui.interact(cross, tab.id.with("close"), Sense::click());
+    let (name, is_dirty) = (file.name(), file.is_dirty());
+    tab.widget_info(|| WidgetInfo::selected(Role::Tab, true, is_current, &name));
+    close.widget_info(|| WidgetInfo::labeled(Role::Button, true, format!("Close {name}")));
+
+    let is_active = tab.contains_pointer() || tab.has_focus() || close.has_focus();
+    let painter = ui.painter();
+    let line = ui.visuals().widgets.noninteractive.bg_stroke;
+    let color = if is_current {
+        painter.rect_filled(rect, 0.0, theme::BACKGROUND);
+        let top = Rect::from_min_size(rect.min, vec2(rect.width(), 2.0));
+        painter.rect_filled(top, 0.0, theme::ACCENT);
+        Color32::WHITE
+    } else if is_active {
+        let above_line = rect.with_max_y(rect.bottom() - 1.0);
+        painter.rect_filled(above_line, 0.0, ui.visuals().faint_bg_color);
+        theme::TEXT
+    } else {
+        theme::DIM
+    };
+    painter.vline(rect.right() - 0.5, rect.y_range(), line);
+    let top = rect.center().y - title.size().y / 2.0;
+    painter.galley(pos2(rect.left() + 12.0, top), title, color);
+
+    if is_dirty && !is_active {
+        painter.circle_filled(cross.center(), 4.0, color);
+    } else if is_current || is_active {
+        let is_pressed = close.hovered() || close.has_focus();
+        if is_pressed {
+            painter.rect_filled(cross, 4.0, theme::OUTLINE);
+        }
+        let stroke = Stroke::new(
+            1.2,
+            if is_pressed {
+                Color32::WHITE
+            } else {
+                theme::DIM
+            },
+        );
+        for x in [-3.5, 3.5] {
+            let corner = vec2(x, 3.5);
+            painter.line_segment([cross.center() - corner, cross.center() + corner], stroke);
+        }
+    }
+    let tab = tab.on_hover_text(file.path.display().to_string());
+    (tab, close.on_hover_text("Close"))
 }
 
 fn text_id(path: &Path) -> Id {
@@ -403,7 +607,7 @@ fn numbers<'a>(
     mark: impl Fn(u32) -> Option<&'a String>,
 ) {
     let painter = ui.painter().with_clip_rect(ui.clip_rect());
-    painter.rect_filled(gutter, 0.0, theme::PANEL);
+    painter.rect_filled(gutter, 0.0, theme::BACKGROUND);
     let mut line = 1;
     let mut starts = true;
     for row in &galley.rows {

@@ -1278,11 +1278,10 @@ impl App {
 
     /// Returns a part to add, if one was chosen.
     fn left(&mut self, ui: &mut Ui) -> Option<PartKind> {
-        ui.horizontal(|ui| {
+        theme::header(ui, |ui| {
             ui.selectable_value(&mut self.left, Left::Parts, "Parts");
             ui.selectable_value(&mut self.left, Left::Files, "Files");
         });
-        ui.separator();
         match self.left {
             Left::Parts => return ui.add_enabled_ui(!self.locked, palette).inner,
             Left::Files if self.project.is_some() => self.files(ui),
@@ -1366,8 +1365,9 @@ impl App {
     }
 
     fn central(&mut self, ui: &mut Ui, new_part: Option<PartKind>) {
+        let mut wish = None;
         Panel::top("central")
-            .frame(egui::Frame::side_top_panel(ui.style()))
+            .frame(theme::header_frame())
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.selectable_value(&mut self.central, Central::Board, "Board");
@@ -1379,6 +1379,11 @@ impl App {
                     if code.clicked() && self.editor.is_empty() {
                         self.edit_first_file();
                     }
+                    if self.central == Central::Code {
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            wish = self.editor.actions(ui);
+                        });
+                    }
                 });
             });
         if new_part.is_some() {
@@ -1386,11 +1391,9 @@ impl App {
         }
         if self.central == Central::Code {
             let marks = self.marks();
-            let frame = egui::Frame::side_top_panel(ui.style());
-            let wish = CentralPanel::default()
-                .frame(frame)
-                .show(ui, |ui| self.editor.show(ui, &marks))
-                .inner;
+            CentralPanel::default()
+                .frame(egui::Frame::NONE.fill(theme::PANEL))
+                .show(ui, |ui| self.editor.show(ui, &marks));
             match wish {
                 Some(editor::Wish::Save) => {
                     self.save_all();
@@ -1442,7 +1445,7 @@ impl App {
             0 => "Problems".to_owned(),
             count => format!("Problems ({count})"),
         };
-        ui.horizontal(|ui| {
+        theme::header(ui, |ui| {
             for (tab, title) in [
                 (Lower::Scope, "Scope"),
                 (Lower::Spectrum, "Spectrum"),
@@ -1460,7 +1463,6 @@ impl App {
             ui.selectable_value(&mut self.lower, Lower::Problems, problems);
             ui.selectable_value(&mut self.lower, Lower::Log, "Log");
         });
-        ui.separator();
         match (self.lower, &self.bench) {
             (Lower::Problems, _) => self.problems(ui),
             (Lower::Log, _) => self.log(ui),

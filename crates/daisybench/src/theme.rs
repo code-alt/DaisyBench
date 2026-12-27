@@ -1,4 +1,4 @@
-//! Colours.
+//! Colours, and what looks the same in every panel.
 
 use eframe::egui::{self, Color32, Stroke};
 
@@ -63,6 +63,27 @@ pub fn apply(ctx: &egui::Context) {
         style.spacing.item_spacing = egui::vec2(8.0, 6.0);
         style.spacing.button_padding = egui::vec2(8.0, 3.0);
     });
+}
+
+/// Space above and below the tabs at the top of a panel.
+const HEADER_SPACE: i8 = 6;
+
+/// The frame of a panel that has nothing but such tabs, with a line below.
+pub fn header_frame() -> egui::Frame {
+    let margin = egui::Margin::symmetric(8, HEADER_SPACE);
+    egui::Frame::new().inner_margin(margin).fill(PANEL)
+}
+
+/// Tabs at the top of a panel, with a line below that goes from edge to edge.
+pub fn header(ui: &mut egui::Ui, add_tabs: impl FnOnce(&mut egui::Ui)) {
+    let space = f32::from(HEADER_SPACE);
+    let margin = f32::from(egui::Frame::side_top_panel(ui.style()).inner_margin.top);
+    ui.add_space(space - margin);
+    let row = ui.horizontal(add_tabs).response.rect;
+    let line = ui.visuals().widgets.noninteractive.bg_stroke;
+    let y = row.bottom() + space;
+    ui.painter().hline(ui.clip_rect().x_range(), y, line);
+    ui.add_space(y + space - ui.cursor().top());
 }
 
 /// Parses colours like `#ff3b30` and a few names.

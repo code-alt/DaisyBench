@@ -167,7 +167,7 @@ impl Side {
         locked: bool,
     ) -> Outcome {
         let mut outcome = Outcome::default();
-        ui.horizontal(|ui| {
+        theme::header(ui, |ui| {
             for (tab, title) in [
                 (Tab::Properties, "Properties"),
                 (Tab::Controls, "Controls"),
@@ -178,7 +178,6 @@ impl Side {
                 ui.selectable_value(&mut self.tab, tab, title);
             }
         });
-        ui.separator();
         ScrollArea::vertical()
             .id_salt(self.tab as u8)
             .auto_shrink([false, false])
