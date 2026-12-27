@@ -127,8 +127,9 @@ impl Project {
         files_below(&self.path, &["cpp", "cc", "cxx"])
     }
 
-    fn watched_files(&self) -> Vec<PathBuf> {
-        const EXTENSIONS: [&str; 7] = ["cpp", "cc", "cxx", "h", "hpp", "inl", "json"];
+    /// Files that make a difference to the firmware.
+    pub fn watched_files(&self) -> Vec<PathBuf> {
+        const EXTENSIONS: [&str; 8] = ["cpp", "cc", "cxx", "c", "h", "hpp", "inl", "json"];
         let folders = self.include_dirs();
         folders
             .iter()

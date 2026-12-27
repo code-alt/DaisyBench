@@ -4,6 +4,7 @@
 //! command line gives the same program. Only the places of libDaisy and DaisySP are
 //! replaced. Projects without a Makefile get one that nobody sees.
 
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::os::windows::process::CommandExt;
@@ -191,11 +192,25 @@ impl Plan<'_> {
         let stamp = format!("{} {:016x}", self.kit.version(), hasher.finish());
         let notes = self.work.join("build").join("daisybench.txt");
         let old = std::fs::read_to_string(&notes).unwrap_or_default();
-        let (old_stamp, old_memory) = old.split_once('\n').unwrap_or_default();
+        let (old_stamp, old_notes) = old.split_once('\n').unwrap_or_default();
         let is_new = old_stamp != stamp;
+        let files = self.files();
         if is_new {
-            self.remove_objects();
+            self.remove_objects(None)?;
+        } else {
+            self.remove_outdated(&parse_files(old_notes), &files)?;
         }
+        let mut note = format!("{stamp}\n");
+        for (path, version) in &files {
+            let _ = writeln!(note, "file {version:016x} {path}");
+        }
+        // Written now, because objects that are made from here on belong to these files,
+        // even if others do not compile.
+        let mut memory = match is_new {
+            true => Vec::new(),
+            false => parse_memory(old_notes),
+        };
+        write_if_different(&notes, &(note.clone() + &describe_memory(&memory)))?;
 
         let kit = &self.plain_kit;
         let system = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
@@ -241,7 +256,6 @@ impl Plan<'_> {
         let [out, err] =
             [output.stdout, output.stderr].map(|text| String::from_utf8_lossy(&text).into_owned());
 
-        let mut memory = parse_memory(&out);
         let mut diagnostics = parse_messages(&err);
         diagnostics.extend(parse_messages(&out));
         for diagnostic in &mut diagnostics {
@@ -250,8 +264,6 @@ impl Plan<'_> {
             }
         }
         if !output.status.success() {
-            // The next attempt has to start from the beginning if this one did.
-            let _ = is_new.then(|| std::fs::remove_file(&notes));
             return Err(self.explain(diagnostics, &out, &err));
         }
 
@@ -267,15 +279,12 @@ impl Plan<'_> {
         let path = self.work.join(path);
         let data = std::fs::read(&path)
             .map_err(|e| format!("make did not write {}: {e}", path.display()))?;
-        if memory.is_empty() {
-            // Nothing had to be linked.
-            memory = parse_memory(old_memory);
+        // If nothing had to be linked, the old one is right.
+        let linked = parse_memory(&out);
+        if !linked.is_empty() {
+            memory = linked;
         }
-        let mut note = format!("{stamp}\n");
-        for region in &memory {
-            let _ = writeln!(note, "{}: {} B {} B", region.name, region.used, region.size);
-        }
-        write_if_different(&notes, &note)?;
+        write_if_different(&notes, &(note + &describe_memory(&memory)))?;
         Ok(Program {
             name: self.project.name(),
             path: self.real(&path),
@@ -286,16 +295,67 @@ impl Plan<'_> {
         })
     }
 
-    /// Makes make compile everything again.
-    fn remove_objects(&self) {
+    /// The files that the program is made from, each with a number that changes when it
+    /// is written.
+    fn files(&self) -> BTreeMap<String, u64> {
+        let mut files = self.project.watched_files();
+        files.retain(|path| path.extension().is_none_or(|e| e != "json"));
+        files.push(self.work.join("Makefile"));
+        let version = |path: &PathBuf| {
+            let metadata = std::fs::metadata(path).ok()?;
+            let mut hasher = DefaultHasher::new();
+            (metadata.len(), metadata.modified().ok()).hash(&mut hasher);
+            Some((slashes(path), hasher.finish()))
+        };
+        files.iter().filter_map(version).collect()
+    }
+
+    /// Makes make compile what has changed. It only compares times, in whole seconds: it
+    /// misses a file that is saved right after or during a build, and one that is
+    /// replaced by an older copy.
+    fn remove_outdated(
+        &self,
+        old: &BTreeMap<String, u64>,
+        new: &BTreeMap<String, u64>,
+    ) -> Result<(), String> {
+        for (path, version) in old {
+            if new.get(path) == Some(version) {
+                continue;
+            }
+            let name = path.rsplit('/').next().unwrap_or(path);
+            // Other names look different in the lists of what an object needs.
+            let is_plain = |c: char| c.is_ascii_alphanumeric() || "._-".contains(c);
+            if name == "Makefile" || !name.chars().all(is_plain) {
+                return self.remove_objects(None);
+            }
+            self.remove_objects(Some(name))?;
+        }
+        Ok(())
+    }
+
+    /// Makes make compile everything again, or only what needs a file with this name.
+    fn remove_objects(&self, needs: Option<&str>) -> Result<(), String> {
         let folder = std::fs::read_dir(self.work.join("build"));
-        for entry in folder.into_iter().flatten().flatten() {
-            let path = entry.path();
+        let paths = folder.into_iter().flatten().flatten().map(|e| e.path());
+        for path in paths {
             let extension = path.extension().and_then(|e| e.to_str());
-            if matches!(extension, Some("o" | "d" | "elf")) {
-                let _ = std::fs::remove_file(path);
+            let is_concerned = || {
+                let needed = std::fs::read(path.with_extension("d")).unwrap_or_default();
+                let needed = String::from_utf8_lossy(&needed);
+                needs.is_none_or(|name| needed.is_empty() || needed.contains(name))
+            };
+            let remove = match extension {
+                Some("o") => is_concerned(),
+                Some("d") => needs.is_none(),
+                Some("elf" | "hex" | "bin") => true,
+                _ => false,
+            };
+            if remove {
+                std::fs::remove_file(&path)
+                    .map_err(|e| format!("cannot replace {}: {e}", path.display()))?;
             }
         }
+        Ok(())
     }
 
     /// The name that the user knows for a file in a message.
@@ -397,6 +457,25 @@ fn overflow(text: &str) -> Option<(String, u64)> {
         Some((region.to_owned(), bytes))
     });
     all.max_by_key(|(_, bytes)| *bytes)
+}
+
+/// The files in the notes about the last build.
+fn parse_files(notes: &str) -> BTreeMap<String, u64> {
+    let parse = |line: &str| {
+        let (version, path) = line.strip_prefix("file ")?.split_once(' ')?;
+        let version = u64::from_str_radix(version, 16).ok()?;
+        Some((path.to_owned(), version))
+    };
+    notes.lines().filter_map(parse).collect()
+}
+
+/// The table for the notes, as `parse_memory` understands it.
+fn describe_memory(memory: &[Region]) -> String {
+    let mut text = String::new();
+    for region in memory {
+        let _ = writeln!(text, "{}: {} B {} B", region.name, region.used, region.size);
+    }
+    text
 }
 
 /// Understands the table that the linker prints.

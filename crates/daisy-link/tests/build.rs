@@ -109,6 +109,64 @@ fn projects_become_programs_wherever_they_are() {
     }
 }
 
+/// Make alone would keep what it has for a file that looks older than that.
+#[test]
+fn every_change_counts_whatever_its_time() {
+    let Some(kit) = kit() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let header = "#define LEVEL 0.5f\nfloat Tone(float x);\n";
+    let folder = dir.path();
+    write(
+        folder,
+        &[
+            (
+                "main.cpp",
+                &MAIN.replace("#include \"tone.h\"", "float Tone(float x);"),
+            ),
+            ("tone.cpp", TONE),
+            ("tone.h", header),
+            ("Makefile", MAKEFILE),
+        ],
+    );
+    let time = |name: &str| std::fs::metadata(folder.join(name)).unwrap().modified();
+    let replace = |name: &str, text: &str| {
+        write(folder, &[(name, text)]);
+        let file = std::fs::File::options().write(true).open(folder.join(name));
+        let yesterday = std::time::SystemTime::now() - std::time::Duration::from_secs(86_400);
+        file.unwrap().set_modified(yesterday).unwrap();
+    };
+    let first = make(&kit, folder).unwrap().data;
+    let main = time("build/main.o").unwrap();
+
+    replace("tone.h", &header.replace("0.5", "0.25"));
+    let quiet = make(&kit, folder).unwrap().data;
+    assert_ne!(quiet, first);
+    replace("tone.cpp", &TONE.replace("x *", "x + x *"));
+    let other = make(&kit, folder).unwrap().data;
+    assert_ne!(other, quiet);
+    // What has nothing to do with it is not compiled again.
+    assert_eq!(time("build/main.o").unwrap(), main);
+
+    // A program that does not compile leaves none behind that could be sent.
+    replace("tone.cpp", "mistake");
+    make(&kit, folder).unwrap_err();
+    assert!(!folder.join("build/synth.bin").exists());
+    make(&kit, folder).unwrap_err();
+    replace("tone.cpp", TONE);
+    replace("tone.h", header);
+    let last = make(&kit, folder).unwrap();
+    assert_eq!(last.data, first);
+    assert!(!last.memory.is_empty());
+
+    replace(
+        "Makefile",
+        &MAKEFILE.replace("gnu++20", "gnu++20 -DLEVEL=1"),
+    );
+    let again = make(&kit, folder).unwrap();
+    assert_ne!(time("build/main.o").unwrap(), main);
+    assert!(!again.warnings.is_empty(), "LEVEL is defined twice");
+}
+
 #[test]
 fn files_that_the_makefile_forgets_are_named() {
     let Some(kit) = kit() else { return };

@@ -56,6 +56,9 @@ Daisy is reset. Audio goes on, because it does not depend on the main loop.
 
 - With the project's `Makefile`, so that `make` gives the same program elsewhere. Only
   the places of libDaisy and DaisySP are replaced. The program is `build\<TARGET>.bin`.
+- Only what has changed is compiled again. `build\daisybench.txt` notes which version of
+  each file was used, because make overlooks files that are saved during or right after a
+  build, or replaced by an older copy.
 - Without a `Makefile`, or for a single file, with one in the temporary folder.
 - `include_dirs` and `defines` of `daisybench.json` are added in both cases.
 - Make and the compiler cannot handle spaces and most letters in paths. They get
