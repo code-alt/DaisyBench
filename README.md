@@ -92,3 +92,8 @@ crates/daisybench/   the window
 Each folder has a README of its own.
 
 Every directory in `crates/` is a workspace member automatically.
+
+## License
+
+[MIT](LICENSE). The parts of libDaisy and DaisySP in `firmware/third_party` are also
+under the MIT license, with their own copyright notices.
