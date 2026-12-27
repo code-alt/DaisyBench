@@ -3,8 +3,11 @@
 #![allow(dead_code, reason = "not every test uses all of it")]
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use daisy_link::Board;
+use daisy_link::simulated::SimulatedDaisy;
 use daisybench::{App, Options};
 use eframe::egui::{Pos2, Rect, Role, Vec2, vec2};
 use egui_kittest::Harness;
@@ -22,8 +25,12 @@ pub fn repository() -> PathBuf {
 /// The graphics card is only used once a test asks for a picture. Creating a
 /// device for each of many parallel tests crashes some drivers now and then.
 pub fn open(options: Options, size: Vec2) -> Window {
+    // Never the one that may be connected.
+    let nothing = SimulatedDaisy::new();
+    nothing.set_board(Board::Absent);
     let options = Options {
         silent: true,
+        hardware: options.hardware.or(Some(Arc::new(nothing))),
         ..options
     };
     Harness::builder()

@@ -1,0 +1,39 @@
+[package]
+name = "daisy-link"
+description = "Builds firmware for a real Daisy Seed and sends it there over USB"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "daisybench-flash"
+path = "src/bin/daisybench-flash.rs"
+
+[dependencies]
+junction.workspace = true
+mcu-runtime.workspace = true
+nusb.workspace = true
+serde_json.workspace = true
+serialport.workspace = true
+thiserror.workspace = true
+windows-sys = { workspace = true, features = [
+    "Win32_Devices_DeviceAndDriverInstallation",
+    "Win32_Foundation",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[dev-dependencies]
+tempfile.workspace = true
+windows-sys = { workspace = true, features = [
+    "Win32_Devices_Enumeration_Pnp",
+    "Win32_Devices_Properties",
+    "Win32_Security",
+] }
+
+[lints]
+workspace = true

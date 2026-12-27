@@ -125,9 +125,13 @@ fn a_project_is_created_as_wished() {
         "tests.json",
     ] {
         assert!(folder.join(name).exists(), "{name}");
-        assert!(window.query_by_label(name).is_some(), "{name}");
+        let row = window.query_by_role_and_label(Role::TreeItem, name);
+        assert!(row.is_some(), "{name}");
     }
     assert!(!folder.join("Makefile").exists());
+    // Ready to write code.
+    assert!(!window.state().editor().is_empty());
+    assert!(has(&window, "Open in my editor"));
     let guide = std::fs::read_to_string(folder.join("AGENTS.md")).unwrap();
     assert!(guide.contains(&in_guide(&home)), "{guide}");
 
@@ -172,7 +176,7 @@ fn enter_creates_and_escape_does_not() {
     window.step();
     assert!(window.state().document().is_dirty());
     click(&mut window, "Create");
-    assert!(has(&window, "Save the board?"));
+    assert!(has(&window, "Not saved yet: the board"));
     click(&mut window, "Save");
     wait_for_firmware(&mut window);
     let folder = place.projects().join("my-project-2");
@@ -182,7 +186,7 @@ fn enter_creates_and_escape_does_not() {
 }
 
 #[test]
-fn files_open_in_other_programs() {
+fn files_open_here_or_in_other_programs() {
     let place = Place::new();
     let folder = place.projects().join("synth");
     NewProject::default().create(&folder).unwrap();
@@ -192,7 +196,17 @@ fn files_open_in_other_programs() {
 
     let at = file(&window, "main.cpp");
     double_click(&mut window, at);
+    assert!(launched.try_recv().is_err());
+    assert!(!window.state().editor().is_empty());
+    click(&mut window, "Open in my editor");
     let source = folder.join("main.cpp");
+    assert_eq!(launched.try_recv(), Ok(Launch::Open(source.clone())));
+
+    click(&mut window, "Use my own editor");
+    assert!(place.settings().own_editor);
+    pass(&mut window, 0.5);
+    let at = file(&window, "main.cpp");
+    double_click(&mut window, at);
     assert_eq!(launched.try_recv(), Ok(Launch::Open(source.clone())));
     assert!(launched.try_recv().is_err(), "once is enough");
     click(&mut window, "Show folder");

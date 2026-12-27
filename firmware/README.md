@@ -23,50 +23,39 @@ project is a folder with C++ source code that includes `daisy_seed.h` and
 [audio-loopback](../crates/audio-loopback/README.md).
 
 ```powershell
-cargo run --release -p audio-loopback --bin daisybench-test -- firmware\expression_delay
+daisybench-test firmware\expression_delay
 ```
 
-The macro `DAISYBENCH` is defined in desktop builds only.
+The programs are next to `daisybench.exe`, or in `target\release` after `cargo build
+--release`. The macro `DAISYBENCH` is defined in the simulation only.
 
 ## On real hardware
 
-The `Makefile` of a project builds the same source for the Daisy. Set this up once:
-
-1. Install [Git for Windows](https://git-scm.com/download/win) and
-   [Electrosmith's toolchain](https://docs.daisy.audio/tutorials/toolchain-windows/),
-   which has the compiler, `make` and `dfu-util`.
-2. In Git Bash, get and build the libraries, in the versions that the simulation
-   uses. Choose a folder without spaces in its path:
-
-   ```bash
-   git clone https://github.com/electro-smith/libDaisy
-   git clone https://github.com/electro-smith/DaisySP
-   git -C libDaisy checkout d74d16d43e4b3079725552ea9bbabc0114292ce7
-   git -C DaisySP checkout 2c72eaf9eac5fc0dca1919d65d606da907832618
-   git -C libDaisy submodule update --init --recursive
-   git -C DaisySP submodule update --init --recursive
-   make -C libDaisy -j8
-   make -C DaisySP -j8
-   setx LIBDAISY_DIR "$(cygpath -m "$PWD/libDaisy")"
-   setx DAISYSP_DIR "$(cygpath -m "$PWD/DaisySP")"
-   ```
-
-Then, in a new terminal:
+"Send to Daisy" in the window builds the same source for the Daisy and puts it there.
+`daisybench-flash` does so on the command line:
 
 ```powershell
-cd firmware\expression_delay
-make
+daisybench-flash build firmware\expression_delay   # needs no Daisy
+daisybench-flash send firmware\expression_delay
 ```
 
-This writes `build\expression_delay.bin` and tells how much memory it needs. To put
-it on a Daisy, connect it by USB, hold BOOT, tap RESET and let go of BOOT. Then run
-`make program-dfu`, or choose the file in the
-[web programmer](https://flash.daisy.audio/) with Chrome or Edge. Windows may need
-another USB driver first; see Electrosmith's
-[instructions](https://docs.daisy.audio/tutorials/web-programmer/).
+Everything for that is in the `daisy` folder of downloads. In a copy of the source code,
+`scripts\daisy-kit.ps1` makes it. The [daisy-link README](../crates/daisy-link/README.md)
+has the details.
 
-The demo fills 112 of the 128 KB of internal flash, with GCC 10.2 as well as 14.2. It
-has not been run on a board, but other firmware built this way has, on a Daisy Seed3.
+The `Makefile` of a project tells how it is built. It also works with
+[Electrosmith's toolchain](https://docs.daisy.audio/tutorials/toolchain-windows/), if you
+prefer that: `make` writes `build\<name>.bin`, and `make program-dfu` sends it. Set the
+environment variables `LIBDAISY_DIR` and `DAISYSP_DIR` to your copies of the libraries,
+and use these versions to get what the simulation runs:
+
+| Library | Commit |
+| --- | --- |
+| [libDaisy](https://github.com/electro-smith/libDaisy) | `d74d16d43e4b3079725552ea9bbabc0114292ce7` |
+| [DaisySP](https://github.com/electro-smith/DaisySP) | `2c72eaf9eac5fc0dca1919d65d606da907832618` |
+
+The demo fills 109 of the 128 KB of internal flash. It has not been run on a board, but
+other firmware built this way has, on a Daisy Seed3.
 
 ## How faithful is it?
 

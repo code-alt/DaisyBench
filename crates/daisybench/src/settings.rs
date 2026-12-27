@@ -23,6 +23,8 @@ pub struct Settings {
     /// Where the last new project was put, and what it was given.
     pub projects_folder: Option<PathBuf>,
     pub new_project: NewProject,
+    /// Files open in the program that Windows uses for them, not in DaisyBench.
+    pub own_editor: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -46,6 +48,7 @@ impl Default for Settings {
             midi_serial: false,
             projects_folder: None,
             new_project: NewProject::default(),
+            own_editor: false,
         }
     }
 }

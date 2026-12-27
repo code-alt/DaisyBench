@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 audio-loopback.workspace = true
 board-core.workspace = true
+daisy-link.workspace = true
 eframe.workspace = true
 egui_plot.workspace = true
 mcu-runtime.workspace = true

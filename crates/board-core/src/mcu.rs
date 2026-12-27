@@ -179,6 +179,11 @@ pub trait McuProfile: fmt::Debug + Send + Sync {
     /// The desktop firmware shim for the module uses the same numbers.
     fn gpio_number(&self, pin: usize) -> Option<u16>;
 
+    /// GPIO number of a light on the module itself, which firmware can switch.
+    fn user_led(&self) -> Option<u16> {
+        None
+    }
+
     /// Zero-based index of a bus peripheral such as `I2C1`.
     ///
     /// The default suits vendors that count from one, like ST.

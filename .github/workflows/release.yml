@@ -30,10 +30,20 @@ jobs:
       - name: Update Rust
         run: rustup update stable --no-self-update
 
+      - name: Get the compiler for the Daisy
+        shell: pwsh
+        run: scripts/daisy-kit.ps1
+
       # The window's own tests need a graphics card. Some of the others measure time, so
       # they run one after the other.
       - name: Test
+        env:
+          DAISYBENCH_KIT: ${{ github.workspace }}\daisy
         run: cargo test --workspace --exclude daisybench --locked --no-fail-fast -- --test-threads=1
+
+      # Not something to do to anybody's own PC.
+      - name: Test the installation of the driver
+        run: cargo test -p daisy-link --lib --locked -- --ignored
 
       - name: Package
         shell: pwsh

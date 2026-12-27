@@ -1,9 +1,10 @@
-# Puts everything that someone needs to use DaisyBench into one ZIP file, with a C++
-# compiler for the firmware:
+# Puts everything that someone needs to use DaisyBench into one ZIP file, with the
+# compilers for the simulation and for the real Daisy:
 #
 #   scripts\package.ps1 -Version 0.1.0
 #
-# It downloads the compiler unless -Compiler names a folder that has it. GitHub runs
+# It downloads the first compiler unless -Compiler names a folder that has it. The second
+# is in the folder "daisy", which daisy-kit.ps1 makes. GitHub runs
 # this for every release; see .github/workflows/release.yml.
 param(
     [Parameter(Mandatory)][string]$Version,
@@ -42,7 +43,7 @@ $env:CARGO_PROFILE_RELEASE_TRIM_PATHS = "all"
 $env:CARGO_PROFILE_RELEASE_STRIP = "true"
 cargo build --release --workspace --locked
 if ($LASTEXITCODE -ne 0) { throw "DaisyBench does not build." }
-foreach ($program in "daisybench", "daisybench-test", "daisybench-live", "board-check") {
+foreach ($program in "daisybench", "daisybench-test", "daisybench-live", "daisybench-flash", "board-check") {
     Copy-Item "target\release\$program.exe" $package
 }
 
@@ -71,17 +72,26 @@ Get-ChildItem "$($resources.FullName)\lib" -Recurse -Filter "libclang_rt.builtin
 Copy-Item "$Compiler\LICENSE.TXT" $to
 Set-Content "$to\version.txt" $llvm -Encoding ascii
 
+# The compiler and the libraries for the real Daisy.
+if (-not (Test-Path "daisy\version.txt")) { & scripts\daisy-kit.ps1 }
+Write-Host "Adding the compiler for the Daisy"
+Copy-Item -Recurse "daisy" $package
+
 # This checks the package, and leaves the finished libraries in it, so that the first
 # start is as fast as any other.
 Write-Host "Testing the package"
 $env:DAISYBENCH_HOME = $null
 $env:DAISYBENCH_COMPILER = $null
+$env:DAISYBENCH_KIT = $null
 Push-Location $env:TEMP
 try {
     & "$package\board-check.exe" check "$package\boards\expression_delay.json"
     if ($LASTEXITCODE -ne 0) { throw "The demo board has problems." }
     & "$package\daisybench-test.exe" "$package\firmware\expression_delay"
     if ($LASTEXITCODE -ne 0) { throw "The packaged firmware tests failed." }
+    & "$package\daisybench-flash.exe" build "$package\firmware\expression_delay"
+    if ($LASTEXITCODE -ne 0) { throw "The packaged firmware does not build for the Daisy." }
+    Remove-Item -Recurse -Force "$package\firmware\expression_delay\build"
 }
 finally { Pop-Location }
 Get-ChildItem "$package\target\firmware" | Where-Object { -not ($_.PSIsContainer -and $_.Name -like "shim-*") } |
@@ -90,7 +100,7 @@ if (-not (Get-ChildItem "$package\target\firmware" -Recurse -Filter shim.lib)) {
 
 # Nobody should find out from a download who made it, or where.
 $private = @($env:USERPROFILE, (Get-Location).Path) | Where-Object { $_ }
-foreach ($file in Get-ChildItem $package -Recurse -File -Exclude *.a) {
+foreach ($file in Get-ChildItem $package -Recurse -File) {
     if ($file.FullName -like "$to\*") { continue }
     # Without the zeros, UTF-16 is found, too.
     $text = [Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes($file.FullName)).Replace("`0", "")

@@ -1,4 +1,5 @@
-// Save this file and the workbench runs the new version.
+// Save this file (Ctrl+S) and the workbench runs the new version. "Send to Daisy"
+// puts it on a real one.
 #include "daisy_seed.h"
 
 using namespace daisy;
@@ -21,8 +22,13 @@ int main()
 {
     hw.Init();
     hw.StartAudio(AudioCallback);
+
+    bool light = false;
     while(true)
     {
-        System::Delay(10);
+        // The light on the Daisy itself shows that it runs.
+        light = !light;
+        hw.SetLed(light);
+        System::Delay(500);
     }
 }

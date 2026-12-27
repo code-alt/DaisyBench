@@ -36,6 +36,11 @@ impl McuProfile for DaisySeed {
     }
 
     /// Port times 16 plus pin, so `PA0` is 0 and `PB12` is 28.
+    fn user_led(&self) -> Option<u16> {
+        // PC7
+        Some(2 * 16 + 7)
+    }
+
     fn gpio_number(&self, pin: usize) -> Option<u16> {
         let port_name = |alias: &String| {
             let mut chars = alias.strip_prefix('P')?.chars();

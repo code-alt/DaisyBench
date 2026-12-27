@@ -1,8 +1,17 @@
-A virtual workbench for Electrosmith Daisy Seed projects, for Windows 10 and 11 (64 bit).
+Write C++ for the Daisy Seed, try it on a virtual breadboard, and send it to the real one with one button. For Windows 10 and 11 (64 bit).
 
 1. Download `DaisyBench-…-windows.zip` below and extract it to a folder of yours, such as Documents.
 2. Open `daisybench.exe` in it. The demo starts to play through your default output.
+3. File > New project starts one of your own and opens its code. Each time you save, the new version plays.
+4. Connect your Daisy by USB and click "Send to Daisy". DaisyBench tells you which buttons to press on the board, and installs the USB driver the first time.
 
-There is nothing to install: the C++ compiler for your firmware is included. Windows may warn about the program because it is not signed; choose More info > Run anyway.
+There is nothing else to install: the compilers, libDaisy and DaisySP are included. Windows may warn about the program because it is not signed; choose More info > Run anyway.
 
-To put firmware on a real Daisy, you also need [Electrosmith's toolchain](https://github.com/code-alt/DaisyBench/blob/main/firmware/README.md#on-real-hardware).
+New in 0.1.1:
+
+- "Send to Daisy" builds the project for the board, writes it, checks it and starts it.
+- The Daisy tab shows how full the memory is. It also has a blink test, saves and restores what is on the board, and installs Electrosmith's bootloader for programs of more than 128 KB.
+- A code editor in the window, which marks the lines with errors. Tick "Use my own editor" to open files in another program.
+- What your program prints on the Daisy appears in the Log.
+- The light on the virtual Daisy works.
+- `daisybench-flash` does all this on the command line, for scripts and AI tools.

@@ -22,8 +22,10 @@ cargo run --release -p daisybench -- firmware\expression_delay --silent
 cargo run --release -p daisybench -- firmware\expression_delay --screenshot board.png
 ```
 
-The program is `target\release\daisybench.exe`. It builds firmware with the compiler
-in the `compiler` folder that downloads have, or else with Visual Studio's.
+The program is `target\release\daisybench.exe`. It builds firmware for the simulation with
+the compiler in the `compiler` folder that downloads have, or else with Visual Studio's.
+"Send to Daisy" needs the `daisy` folder; in the repository, `scripts\daisy-kit.ps1` makes
+it.
 
 ## A first project
 
@@ -33,20 +35,46 @@ in the `compiler` folder that downloads have, or else with Visual Studio's.
 
    Every project has a `main.cpp`, a `board.json`, and a `daisybench.json` that
    names the board. The rest is up to you: tests, a guide for AI tools
-   (`AGENTS.md`), code completion for VS Code, a `Makefile` for the real hardware,
+   (`AGENTS.md`), code completion for VS Code, a `Makefile` for the real Daisy,
    and a `.gitignore`.
 2. "Audio and MIDI" > Input > Test tone, and turn the knob on the board.
-3. Double-click `main.cpp` in the Files tab, change something in your editor and
-   save. The firmware is rebuilt and crossfaded in while the sound continues. If it
+3. `main.cpp` is open in the middle, under Code. Change something and save with
+   Ctrl+S. The firmware is rebuilt and crossfaded in while the sound continues. If it
    does not compile, the last version keeps playing and the errors are listed under
    Problems.
+4. "Send to Daisy" puts it on a real one, and tells which buttons to press there.
+
+## The real Daisy
+
+"Send to Daisy" saves your files, builds the project with the compiler that Electrosmith
+uses, waits until the Daisy is ready, and writes, checks and starts the program. The
+Daisy tab shows each step, and has the other buttons:
+
+| Button | What it does |
+| --- | --- |
+| Build without sending | shows whether the project compiles for the Daisy and fits; needs no Daisy |
+| Test with a blinking light | checks the board, the cable and the driver with a small program |
+| Save what is on the Daisy | copies its program to a file |
+| Send a .bin file | puts such a copy, or any finished program, on it |
+| Install the bootloader | for programs of more than 128 KB, with `APP_TYPE = BOOT_SRAM` in the Makefile |
+| Install USB driver | appears when Windows needs it, once per Daisy |
+
+What the program prints with `hw.PrintLine` appears in the Log after `hw.StartLog()`. No
+other program can read it at the same time; turn it off in the Daisy tab to use another
+serial monitor. If the program's main loop seems to hang after you close DaisyBench, it
+waits for somebody to read what it prints. Press RESET, or leave out `hw.StartLog()` in
+the finished version.
 
 ## Files
 
 The Files tab on the left lists the project's files and follows changes on disk.
-DaisyBench has no text editor. A double click opens a file in the program that
-Windows uses for it, the same as in the Explorer, and right-clicking shows it there or
-copies its path. Click a compiler error under Problems to open its file.
+A double click opens a file under Code, in the middle. The editor there is a simple one:
+colours, line numbers, search with Ctrl+F, and red lines where the compiler found an
+error. Click an error under Problems to get to its line. Ctrl+S saves everything.
+
+To work in your own editor, tick "Use my own editor". Files then open in the program that
+Windows uses for them, the same as in the Explorer. Changes are noticed either way.
+Right-clicking a file shows it in the Explorer or copies its path.
 
 The guide for AI tools and the settings for VS Code contain the path of DaisyBench on
 your PC. If a project comes from another PC, or DaisyBench has moved, the path is
@@ -108,6 +136,8 @@ View > Lock the board leaves only the controls movable.
 | `side.rs` | the list of parts and the panel on the right |
 | `wizard.rs` | the dialog for a new project |
 | `files.rs`, `system.rs` | the list of files, and opening them in other programs |
+| `editor.rs` | the code editor |
+| `daisy.rs` | the panel for a real Daisy, by way of [daisy-link](../daisy-link/README.md) |
 | `scope.rs`, `keyboard.rs` | the instruments |
 | `bench.rs` | the running simulation |
 | `telemetry.rs` | recent audio and recordings, on a thread of its own |
@@ -115,8 +145,8 @@ View > Lock the board leaves only the controls movable.
 `tests/ui.rs` operates the whole window without showing it: it turns knobs,
 draws wires, breaks and repairs firmware, and checks what happens.
 `tests/projects.rs` does the same for projects and their files, without starting
-other programs. For pictures
-of every view, in `target/shots`:
+other programs, and `tests/daisy.rs` for the editor and a simulated Daisy. No test touches
+a real one. For pictures of every view, in `target/shots`:
 
 ```powershell
 cargo test -p daisybench --test shots -- --ignored

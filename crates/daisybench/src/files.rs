@@ -22,6 +22,8 @@ const DEEPEST: usize = 20;
 #[derive(Debug, Clone, PartialEq)]
 pub enum Action {
     Open(PathBuf),
+    /// In the program that Windows uses for it.
+    OpenElsewhere(PathBuf),
     ShowInExplorer(PathBuf),
 }
 
@@ -73,7 +75,7 @@ impl Files {
                         Some(1) => "1 error; see Problems".to_owned(),
                         Some(count) => format!("{count} errors; see Problems"),
                         None if row.is_folder => row.path.display().to_string(),
-                        None => "Double-click to open".to_owned(),
+                        None => "Double-click to edit".to_owned(),
                     };
                     let response = response.on_hover_text(hint);
                     if response.clicked() || response.secondary_clicked() {
@@ -90,10 +92,13 @@ impl Files {
                     response.context_menu(|ui| {
                         let choices = [
                             ("Open", Action::Open(row.path.clone())),
+                            ("Open in my editor", Action::OpenElsewhere(row.path.clone())),
                             ("Show in Explorer", Action::ShowInExplorer(row.path.clone())),
                         ];
                         // A click has opened folders already.
-                        for (title, choice) in choices.into_iter().skip(row.is_folder.into()) {
+                        for (title, choice) in
+                            choices.into_iter().skip(if row.is_folder { 2 } else { 0 })
+                        {
                             if ui.button(title).clicked() {
                                 action = Some(choice);
                                 ui.close();

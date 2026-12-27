@@ -4,13 +4,18 @@
 
 mod common;
 
+use std::sync::Arc;
+
 use audio_loopback::NewProject;
 use common::{
     SIZE, Window, choose, click, demo, double_click, open, pass, place, repository, run_project,
     wait_for_firmware, wire,
 };
+use daisy_link::Board;
+use daisy_link::simulated::SimulatedDaisy;
 use daisybench::settings::Settings;
-use daisybench::{Left, Lower, Options};
+use daisybench::side::Tab;
+use daisybench::{Central, Left, Lower, Options};
 use eframe::egui::{Event, Key, Modifiers, Role, vec2};
 use egui_kittest::kittest::Queryable;
 
@@ -86,6 +91,56 @@ fn take_pictures_of_trouble() {
     save(&mut window, "menu");
     click(&mut window, "Exit");
     save(&mut window, "unsaved");
+}
+
+/// Needs the compiler for the Daisy.
+#[test]
+#[ignore = "makes pictures for people"]
+fn take_pictures_with_a_daisy() {
+    let folder = tempfile::tempdir().unwrap();
+    let project = folder.path().join("My synth");
+    NewProject::default().create(&project).unwrap();
+    let daisy = SimulatedDaisy::new();
+    daisy.set_board(Board::Absent);
+    let options = Options {
+        project: Some(project.clone()),
+        hardware: Some(Arc::new(daisy.clone())),
+        ..Default::default()
+    };
+    let mut window = open(options, SIZE);
+    window.state_mut().show_left(Left::Files);
+    wait_for_firmware(&mut window);
+    click(&mut window, "Code");
+    window.state_mut().show_side(Tab::Daisy);
+    save(&mut window, "code");
+    click(&mut window, "Test with a blinking light");
+    pass(&mut window, 5.0);
+    save(&mut window, "daisy waits");
+    daisy.set_board(Board::NeedsDriver);
+    save(&mut window, "daisy needs a driver");
+    click(&mut window, "Cancel");
+    pass(&mut window, 0.5);
+    daisy.set_board(Board::Ready);
+    window.state_mut().show_side(Tab::Properties);
+    pass(&mut window, 0.1);
+    click(&mut window, "Send to Daisy");
+    pass(&mut window, 6.0);
+    save(&mut window, "daisy done");
+    let main = project.join("main.cpp");
+    let code = std::fs::read_to_string(&main).unwrap();
+    let broken = code.replace("hw.adc.Start();", "hw.adc.Begin();");
+    std::fs::write(&main, broken).unwrap();
+    pass(&mut window, 1.5);
+    daisy.set_board(Board::Ready);
+    window
+        .get_all_by_label("Send to Daisy")
+        .next()
+        .unwrap()
+        .click();
+    pass(&mut window, 5.0);
+    save(&mut window, "daisy fails");
+    window.state_mut().show_central(Central::Board);
+    save(&mut window, "daisy board");
 }
 
 #[test]

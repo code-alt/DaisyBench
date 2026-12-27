@@ -14,7 +14,7 @@ DaisyBench on another PC.)
 | `board.json` | the parts and their wiring |
 | `tests.json` | test signals and what has to come out |
 | `daisybench.json` | names the board; can add include folders and defines |
-| `Makefile` | builds for the real Daisy; list new `.cpp` files here |
+| `Makefile` | how it is built for the real Daisy; finds `.cpp` files here and one folder below |
 
 ## Check your work
 
@@ -31,8 +31,14 @@ daisybench-test inspect . --input sine --json
 None of these makes a sound. The exit status is 0 if everything is fine. Run the
 first two after every change, and add a test to `tests.json` for what you add.
 
+This builds it for the real Daisy, without needing one, and shows whether it fits:
+
+```text
+daisybench-flash build . --json
+```
+
 ## Do not
 
 - allocate memory, print, wait or use I2C and SPI in the audio callback
-- play sound or send MIDI on this PC, or flash a Daisy (`make program-dfu`),
-  unless you were asked to
+- play sound or send MIDI on this PC, or write to a real Daisy
+  (`daisybench-flash send`), unless you were asked to

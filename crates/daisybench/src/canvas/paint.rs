@@ -42,7 +42,8 @@ impl Canvas {
                 self.leads(painter, item);
                 let amps = bench.and_then(|b| b.panel.led(reference)).unwrap_or(0.0);
                 let color = theme::parse_color(&p.color).unwrap_or(theme::ERROR);
-                self.led(painter, center, color, amps, selected);
+                let light = amps / FULL_BRIGHTNESS_AMPS;
+                self.led(painter, center, 0.95, color, light, selected);
                 self.cathode_mark(painter, item);
             }
             PartKind::Pushbutton(_) => {
@@ -141,11 +142,20 @@ impl Canvas {
         }
     }
 
-    fn led(&self, painter: &Painter, center: Pos2, color: Color32, amps: f64, selected: bool) {
+    /// `light` is 1 at full brightness.
+    pub(super) fn led(
+        &self,
+        painter: &Painter,
+        center: Pos2,
+        radius: f32,
+        color: Color32,
+        light: f64,
+        selected: bool,
+    ) {
         let at = self.view.screen(center);
-        let radius = 0.95 * self.view.zoom;
+        let radius = radius * self.view.zoom;
         // Eyes see brightness roughly as a square root.
-        let light = (amps / FULL_BRIGHTNESS_AMPS).clamp(0.0, 1.0).sqrt() as f32;
+        let light = light.clamp(0.0, 1.0).sqrt() as f32;
         for (size, alpha) in [(2.6, 0.08), (2.0, 0.12), (1.5, 0.2)] {
             if light > 0.0 {
                 painter.circle_filled(at, size * radius, color.gamma_multiply(alpha * light));

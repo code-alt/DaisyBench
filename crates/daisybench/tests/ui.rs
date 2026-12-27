@@ -434,9 +434,9 @@ fn nothing_is_lost_without_asking() {
     click(&mut window, "Capacitor");
     click(&mut window, "File");
     click(&mut window, "Exit");
-    assert!(window.query_by_label("Save the board?").is_some());
+    assert!(window.query_by_label("Save your changes?").is_some());
     click(&mut window, "Cancel");
-    assert!(window.query_by_label("Save the board?").is_none());
+    assert!(window.query_by_label("Save your changes?").is_none());
     assert!(window.state().document().is_dirty());
     click(&mut window, "File");
     click(&mut window, "Exit");

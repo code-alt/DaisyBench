@@ -16,11 +16,12 @@ use eframe::egui::{
     Color32, ComboBox, DragValue, Grid, PopupCloseBehavior, RichText, ScrollArea, Slider, TextEdit,
     Ui, Widget,
 };
-use mcu_runtime::{MainState, PinUse};
+use mcu_runtime::{MainState, PinUse, Project};
 use sim_devices::{ControlKind, Curve, Waveform};
 
 use crate::bench::Bench;
 use crate::canvas::{self, Canvas, Selection, engineering, mode_name, pin_uses};
+use crate::daisy::{Daisy, Wish};
 use crate::document::{Document, PinId, part_title};
 use crate::theme;
 
@@ -34,6 +35,8 @@ pub enum Tab {
     Controls,
     Pins,
     Buses,
+    /// The real one.
+    Daisy,
 }
 
 #[derive(Default)]
@@ -53,6 +56,7 @@ pub struct Outcome {
     pub probe: Option<PinRef>,
     /// A display to show in a window of its own.
     pub preview: Option<String>,
+    pub daisy: Option<Wish>,
 }
 
 impl Outcome {
@@ -159,6 +163,7 @@ impl Side {
         document: &mut Document,
         canvas: &mut Canvas,
         bench: Option<&mut Bench>,
+        (daisy, project): (&mut Daisy, Option<&Project>),
         locked: bool,
     ) -> Outcome {
         let mut outcome = Outcome::default();
@@ -168,6 +173,7 @@ impl Side {
                 (Tab::Controls, "Controls"),
                 (Tab::Pins, "Pins"),
                 (Tab::Buses, "Buses"),
+                (Tab::Daisy, "Daisy"),
             ] {
                 ui.selectable_value(&mut self.tab, tab, title);
             }
@@ -183,6 +189,7 @@ impl Side {
                         self.properties(ui, document, canvas, bench, &mut outcome);
                     });
                 }
+                (Tab::Daisy, _) => outcome.daisy = daisy.ui(ui, project),
                 (_, None) => {
                     ui.label("Open a project to run it.");
                 }

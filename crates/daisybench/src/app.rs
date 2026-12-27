@@ -15,6 +15,7 @@ use audio_loopback::live::{
 use audio_loopback::{Signal, save_png, update_home};
 use board_core::kicad::import_netlist;
 use board_core::{PartKind, PinRef, Severity};
+use daisy_link::{Hardware, Job, Usb};
 use eframe::egui::{
     self, Align, CentralPanel, Color32, ComboBox, Context, Key, KeyboardShortcut, Layout, Modal,
     Modifiers, Panel, Rect, RichText, ScreenshotCallback, ScrollArea, Sense, Slider, Ui,
@@ -24,12 +25,14 @@ use mcu_runtime::{BuildState, LogLine, LogSource, Project, Toolchain};
 
 use crate::bench::Bench;
 use crate::canvas::{Canvas, Selection, paint_screen};
+use crate::daisy::{self, Daisy};
 use crate::document::{Document, at};
+use crate::editor::{self, Editor, Marks};
 use crate::files::{self, Action, Contents, Files};
 use crate::keyboard::Keyboard;
 use crate::scope::{PinScope, Scope, Spectrum};
 use crate::settings::{OutputChoice, Settings};
-use crate::side::{Side, palette};
+use crate::side::{Side, Tab, palette};
 use crate::system::{Launch, documents};
 use crate::theme;
 use crate::wizard::{Outcome, Wizard};
@@ -70,6 +73,8 @@ pub struct Options {
     pub screenshot: Option<Screenshot>,
     /// Receives what would be started in other programs, for tests.
     pub launches: Option<Sender<Launch>>,
+    /// The way to a real Daisy, if not by USB. For tests.
+    pub hardware: Option<Arc<dyn Hardware>>,
 }
 
 /// For programs that cannot see the screen.
@@ -105,6 +110,13 @@ pub enum Lower {
 pub enum Left {
     Parts,
     Files,
+}
+
+/// What the middle of the window shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Central {
+    Board,
+    Code,
 }
 
 /// What goes into the firmware's audio input.
@@ -177,6 +189,9 @@ enum Next {
 pub struct App {
     document: Document,
     canvas: Canvas,
+    central: Central,
+    editor: Editor,
+    daisy: Daisy,
     side: Side,
     left: Left,
     files: Files,
@@ -206,6 +221,8 @@ pub struct App {
     found: Option<Receiver<(Devices, MidiPorts)>>,
 
     log: Vec<LogLine>,
+    /// The first line of the firmware's log that is not in ours.
+    log_next: u64,
     message: Option<Message>,
     /// Decaying levels of the input and the output.
     levels: [f32; 2],
@@ -217,6 +234,8 @@ pub struct App {
     previews: BTreeSet<String>,
     /// Asks about unsaved changes before this happens.
     pending: Option<Next>,
+    /// The file to edit first in a new project.
+    pending_file: Option<PathBuf>,
     closing: bool,
     board_time: Option<SystemTime>,
     last_look: Instant,
@@ -236,9 +255,15 @@ impl App {
         theme::apply(ctx);
         let settings = options.settings.as_deref().map(Settings::load);
         let settings = settings.unwrap_or_default();
+        let hardware = options.hardware.unwrap_or_else(|| Arc::new(Usb));
+        // A picture is taken without touching anything.
+        let listen = options.screenshot.is_none();
         let mut app = Self {
             document: Document::default(),
             canvas: Canvas::default(),
+            central: Central::Board,
+            editor: Editor::default(),
+            daisy: Daisy::new(hardware, listen),
             side: Side::default(),
             left: Left::Parts,
             files: Files::default(),
@@ -264,6 +289,7 @@ impl App {
             ports: MidiPorts::default(),
             found: None,
             log: Vec::new(),
+            log_next: 0,
             message: None,
             levels: [0.0; 2],
             load_peak: 0.0,
@@ -273,6 +299,7 @@ impl App {
             show_devices: false,
             previews: BTreeSet::new(),
             pending: None,
+            pending_file: None,
             closing: false,
             board_time: None,
             last_look: Instant::now(),
@@ -324,6 +351,18 @@ impl App {
         self.left = left;
     }
 
+    pub fn show_central(&mut self, central: Central) {
+        self.central = central;
+    }
+
+    pub fn show_side(&mut self, tab: Tab) {
+        self.side.tab = tab;
+    }
+
+    pub fn editor(&self) -> &Editor {
+        &self.editor
+    }
+
     pub fn project(&self) -> Option<&Project> {
         self.project.as_ref()
     }
@@ -354,6 +393,9 @@ impl App {
         // The old firmware stops before the new one starts.
         self.bench = None;
         self.log.clear();
+        self.log_next = 0;
+        self.editor.close();
+        self.daisy.forget();
         self.levels = [0.0; 2];
         self.previews.clear();
         self.settings.project = Some(path.to_owned());
@@ -409,6 +451,25 @@ impl App {
                 self.remember_board(&path);
             }
             Err(error) => self.complain(error),
+        }
+    }
+
+    /// Saves everything that has changed.
+    fn save_all(&mut self) -> bool {
+        let has_changes = self.document.is_dirty();
+        if has_changes && self.document.path().is_some() || self.central == Central::Board {
+            self.save_board(false);
+        }
+        match self.editor.save() {
+            Ok(saved) if saved.is_empty() => true,
+            Ok(saved) => {
+                self.say(format!("Saved {}", saved.join(", ")));
+                true
+            }
+            Err(error) => {
+                self.complain(error);
+                false
+            }
         }
     }
 
@@ -469,20 +530,29 @@ impl App {
                     count => format!("Imported with {count} notes; see the log."),
                 });
                 for text in import.notes {
-                    self.log.push(LogLine {
-                        sequence: 0,
-                        source: LogSource::Info,
-                        text,
-                    });
+                    self.note(LogSource::Info, text);
                 }
             }
             Err(error) => self.complain(error),
         }
     }
 
+    /// Adds a line to the log.
+    fn note(&mut self, source: LogSource, text: String) {
+        self.log.push(LogLine {
+            sequence: 0,
+            source,
+            text,
+        });
+    }
+
+    fn has_changes(&self) -> bool {
+        self.document.is_dirty() || !self.editor.unsaved().is_empty()
+    }
+
     /// Does something that would lose changes, after asking about them.
     fn proceed(&mut self, ctx: &Context, next: Next) {
-        if self.document.is_dirty() {
+        if self.has_changes() {
             self.pending = Some(next);
         } else {
             self.go(ctx, next);
@@ -495,7 +565,14 @@ impl App {
                 self.closing = true;
                 ctx.send_viewport_cmd(ViewportCommand::Close);
             }
-            Next::Open(path) => self.open_project(&path),
+            Next::Open(path) => {
+                self.open_project(&path);
+                if let Some(file) = self.pending_file.take()
+                    && !self.settings.own_editor
+                {
+                    self.edit(file, None);
+                }
+            }
         }
     }
 
@@ -506,6 +583,66 @@ impl App {
             let _ = launches.send(launch);
         } else if let Err(error) = launch.start() {
             self.complain(error);
+        }
+    }
+
+    /// Opens a file to be edited, here or wherever the user prefers.
+    fn edit(&mut self, path: PathBuf, line: Option<u32>) {
+        if self.settings.own_editor || !editor::is_text(&path) {
+            return self.launch(Launch::Open(path));
+        }
+        match self.editor.open(&path, line) {
+            Ok(()) => self.central = Central::Code,
+            Err(error) => self.complain(error),
+        }
+    }
+
+    // --- The real Daisy ------------------------------------------------------
+
+    fn daisy_wish(&mut self, wish: daisy::Wish) {
+        let project = self.project.as_ref().map(|project| {
+            let file = project.single_file();
+            file.unwrap_or(project.directory()).to_owned()
+        });
+        match (wish, project) {
+            (daisy::Wish::Send, Some(project)) => {
+                self.side.tab = Tab::Daisy;
+                if self.save_files() {
+                    self.daisy.start(Job::Send(project));
+                }
+            }
+            (daisy::Wish::Build, Some(project)) => {
+                if self.save_files() {
+                    self.daisy.start(Job::Build(project));
+                }
+            }
+            (daisy::Wish::SendFile, _) => {
+                let dialog = rfd::FileDialog::new().add_filter("Program", &["bin"]);
+                if let Some(path) = dialog.pick_file() {
+                    self.daisy.start(Job::SendFile(path));
+                }
+            }
+            (daisy::Wish::Save, _) => {
+                let dialog = rfd::FileDialog::new()
+                    .add_filter("Program", &["bin"])
+                    .set_file_name("daisy.bin");
+                if let Some(path) = dialog.save_file() {
+                    self.daisy.start(Job::Save(path));
+                }
+            }
+            (daisy::Wish::ShowProblems, _) => self.lower = Lower::Problems,
+            (daisy::Wish::Send | daisy::Wish::Build, None) => {}
+        }
+    }
+
+    /// Saves the source code, as that is what gets built.
+    fn save_files(&mut self) -> bool {
+        match self.editor.save() {
+            Ok(_) => true,
+            Err(error) => {
+                self.complain(error);
+                false
+            }
         }
     }
 
@@ -521,10 +658,9 @@ impl App {
         self.start();
         if let Some(bench) = &mut self.bench {
             bench.follow(&self.document);
-            let next = self.log.last().map_or(0, |l| l.sequence + 1);
-            self.log.extend(bench.live.io().log_since(next));
-            let excess = self.log.len().saturating_sub(MAX_LOG);
-            self.log.drain(..excess);
+            let lines = bench.live.io().log_since(self.log_next);
+            self.log_next = lines.last().map_or(self.log_next, |l| l.sequence + 1);
+            self.log.extend(lines);
 
             let meters = &bench.live.audio.meters;
             let peaks = [&meters.input_peaks, &meters.output_peaks];
@@ -538,13 +674,32 @@ impl App {
                 self.complain(problem);
             }
         }
+        for line in self.daisy.take_printed() {
+            self.note(LogSource::Firmware, format!("Daisy: {line}"));
+        }
+        let excess = self.log.len().saturating_sub(MAX_LOG);
+        self.log.drain(..excess);
+        match self.daisy.poll() {
+            Some(Ok(text)) => {
+                self.note(LogSource::Info, text.clone());
+                self.say(text);
+            }
+            Some(Err(error)) => {
+                self.note(LogSource::Error, error);
+                self.side.tab = Tab::Daisy;
+                if !self.daisy.diagnostics().is_empty() {
+                    self.lower = Lower::Problems;
+                }
+            }
+            None => {}
+        }
         if self.last_look.elapsed() > DISK_INTERVAL {
             self.last_look = Instant::now();
             self.look_at_disk();
         }
         self.take_picture(ctx);
         if ctx.input(|i| i.viewport().close_requested()) && !self.closing {
-            if self.document.is_dirty() {
+            if self.has_changes() {
                 ctx.send_viewport_cmd(ViewportCommand::CancelClose);
                 self.pending = Some(Next::Close);
             } else {
@@ -628,6 +783,7 @@ impl App {
 
     /// Follows changes by other programs, such as a text editor.
     fn look_at_disk(&mut self) {
+        self.editor.look_at_disk();
         let path = self.document.path().map(Path::to_owned);
         let time = modified(path.as_deref());
         let (Some(path), Some(_)) = (path, time) else {
@@ -659,7 +815,7 @@ impl App {
             self.new_project();
         }
         if pressed(SAVE) {
-            self.save_board(false);
+            self.save_all();
         }
         if pressed(OPEN) {
             self.ask_for_project(ctx);
@@ -667,7 +823,7 @@ impl App {
         if pressed(REBUILD) {
             self.rebuild();
         }
-        if !ctx.egui_wants_keyboard_input() {
+        if !ctx.egui_wants_keyboard_input() && self.central == Central::Board {
             if pressed(UNDO) {
                 self.document.undo();
             }
@@ -715,6 +871,7 @@ impl App {
                     self.settings.projects_folder = folder.parent().map(Path::to_owned);
                     self.settings.new_project = options;
                     self.save_settings();
+                    self.pending_file = Some(folder.join("main.cpp"));
                     self.proceed(ctx, Next::Open(folder));
                 }
                 Err(error) => wizard.error = Some(error),
@@ -799,11 +956,11 @@ impl App {
                     ui.close();
                 }
                 ui.separator();
-                let save = egui::Button::new("Save board");
+                let save = egui::Button::new("Save");
                 let save = save.shortcut_text(ctx.format_shortcut(&SAVE));
                 if ui.add(save).clicked() {
                     ui.close();
-                    self.save_board(false);
+                    self.save_all();
                 }
                 if ui.button("Save board as…").clicked() {
                     ui.close();
@@ -836,6 +993,28 @@ impl App {
                     ui.close();
                 }
             });
+            ui.menu_button("Daisy", |ui| {
+                let is_idle = !self.daisy.is_busy();
+                let has_project = self.project.is_some();
+                for (enabled, title, wish) in [
+                    (has_project, "Send this project", daisy::Wish::Send),
+                    (has_project, "Build without sending", daisy::Wish::Build),
+                    (true, "Send a .bin file…", daisy::Wish::SendFile),
+                    (true, "Save what is on the Daisy…", daisy::Wish::Save),
+                ] {
+                    let button = egui::Button::new(title);
+                    if ui.add_enabled(enabled && is_idle, button).clicked() {
+                        ui.close();
+                        self.side.tab = Tab::Daisy;
+                        self.daisy_wish(wish);
+                    }
+                }
+                ui.separator();
+                if ui.button("Everything else…").clicked() {
+                    ui.close();
+                    self.side.tab = Tab::Daisy;
+                }
+            });
             ui.menu_button("View", |ui| {
                 if ui.button("Show whole board").clicked() {
                     self.canvas.fit();
@@ -862,7 +1041,7 @@ impl App {
             });
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let name = self.project.as_ref().map(Project::name);
-                let changed = if self.document.is_dirty() {
+                let changed = if self.has_changes() {
                     "  (unsaved changes)"
                 } else {
                     ""
@@ -887,6 +1066,14 @@ impl App {
     }
 
     fn firmware_bar(&mut self, ui: &mut Ui) {
+        let is_ready = self.project.is_some() && !self.daisy.is_busy();
+        let title = RichText::new("Send to Daisy").color(Color32::WHITE);
+        let send = egui::Button::new(title).fill(ui.visuals().selection.bg_fill);
+        let hint = "Builds the project for a real Daisy Seed and puts it there by USB";
+        if ui.add_enabled(is_ready, send).on_hover_text(hint).clicked() {
+            self.daisy_wish(daisy::Wish::Send);
+        }
+        ui.separator();
         let running = self.bench.is_some();
         let rebuild = egui::Button::new("Rebuild");
         let hint = "Builds the firmware and swaps it in without stopping the sound (F5)";
@@ -1120,7 +1307,7 @@ impl App {
         None
     }
 
-    /// The project's files. Other programs open them.
+    /// The project's files.
     fn files(&mut self, ui: &mut Ui) {
         let Some(project) = &self.project else { return };
         let folder = project.directory().to_owned();
@@ -1133,14 +1320,18 @@ impl App {
         {
             self.launch(Launch::Open(folder));
         }
+        let own_editor = &mut self.settings.own_editor;
+        let hint = "Opens files in the program that Windows uses for them, instead of here";
+        if ui
+            .checkbox(own_editor, "Use my own editor")
+            .on_hover_text(hint)
+            .changed()
+        {
+            self.save_settings();
+        }
         let mut errors = BTreeMap::new();
-        let status = self.bench.as_ref().map(|b| b.live.firmware.status());
-        for diagnostic in status.unwrap_or_default().diagnostics {
-            if let (Some(file), mcu_runtime::DiagnosticLevel::Error) =
-                (diagnostic.file, diagnostic.level)
-            {
-                *errors.entry(files::key(&file)).or_default() += 1;
-            }
+        for (file, _) in self.marks().into_keys() {
+            *errors.entry(file).or_default() += 1;
         }
         let Some(project) = &self.project else { return };
         let contents = Contents {
@@ -1149,9 +1340,98 @@ impl App {
             errors: &errors,
         };
         match self.files.show(ui, &contents) {
-            Some(Action::Open(path)) => self.launch(Launch::Open(path)),
+            Some(Action::Open(path)) => self.edit(path, None),
+            Some(Action::OpenElsewhere(path)) => self.launch(Launch::Open(path)),
             Some(Action::ShowInExplorer(path)) => self.launch(Launch::Select(path)),
             None => {}
+        }
+    }
+
+    /// Where the compilers found errors.
+    fn marks(&self) -> Marks {
+        let status = self.bench.as_ref().map(|b| b.live.firmware.status());
+        let simulated = status.unwrap_or_default().diagnostics;
+        let mut marks = Marks::new();
+        for diagnostic in simulated.iter().chain(self.daisy.diagnostics()) {
+            if let (Some(file), mcu_runtime::DiagnosticLevel::Error) =
+                (&diagnostic.file, diagnostic.level)
+            {
+                let place = (files::key(file), diagnostic.line.unwrap_or(1));
+                marks
+                    .entry(place)
+                    .or_insert_with(|| diagnostic.message.clone());
+            }
+        }
+        marks
+    }
+
+    fn central(&mut self, ui: &mut Ui, new_part: Option<PartKind>) {
+        Panel::top("central")
+            .frame(egui::Frame::side_top_panel(ui.style()))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.selectable_value(&mut self.central, Central::Board, "Board");
+                    let unsaved = match self.editor.unsaved().is_empty() {
+                        true => "Code",
+                        false => "Code •",
+                    };
+                    let code = ui.selectable_value(&mut self.central, Central::Code, unsaved);
+                    if code.clicked() && self.editor.is_empty() {
+                        self.edit_first_file();
+                    }
+                });
+            });
+        if new_part.is_some() {
+            self.central = Central::Board;
+        }
+        if self.central == Central::Code {
+            let marks = self.marks();
+            let frame = egui::Frame::side_top_panel(ui.style());
+            let wish = CentralPanel::default()
+                .frame(frame)
+                .show(ui, |ui| self.editor.show(ui, &marks))
+                .inner;
+            match wish {
+                Some(editor::Wish::Save) => {
+                    self.save_all();
+                }
+                Some(editor::Wish::OpenElsewhere(path)) => self.launch(Launch::Open(path)),
+                None => {}
+            }
+            if let Some(error) = self.editor.error.take() {
+                self.complain(error);
+            }
+            return;
+        }
+        let outcome = CentralPanel::no_frame()
+            .show(ui, |ui| {
+                if let Some(part) = new_part {
+                    let center = self.canvas.center(ui.max_rect());
+                    let placement = at(center.x.into(), center.y.into());
+                    let name = self.document.add(part, placement);
+                    self.canvas.selection = Selection::Part(name);
+                }
+                let bench = self.bench.as_ref();
+                self.canvas.show(ui, &mut self.document, bench, self.locked)
+            })
+            .inner;
+        if let Some(error) = outcome.error {
+            self.complain(error);
+        }
+        self.follow_probe(outcome.probe);
+        self.previews.extend(outcome.preview);
+    }
+
+    /// Opens the main program, or whatever there is.
+    fn edit_first_file(&mut self) {
+        let Some(project) = &self.project else { return };
+        let sources = project.sources();
+        let is_main = |path: &&PathBuf| path.file_stem().is_some_and(|name| name == "main");
+        let main = sources.iter().find(is_main).or(sources.first());
+        if let Some(path) = main.filter(|path| editor::is_text(path))
+            && let Err(error) = self.editor.open(path, None)
+        {
+            self.complain(error);
         }
     }
 
@@ -1240,7 +1520,9 @@ impl App {
                     let error = status.error.as_deref().unwrap_or("the build failed");
                     problem(ui, theme::ERROR, "Firmware", error);
                 }
-                for diagnostic in &status.diagnostics {
+                let simulated = status.diagnostics.iter().map(|d| ("Firmware", d));
+                let real = self.daisy.diagnostics().iter().map(|d| ("Daisy", d));
+                for (origin, diagnostic) in simulated.chain(real) {
                     empty = false;
                     let color = match diagnostic.level {
                         mcu_runtime::DiagnosticLevel::Error => theme::ERROR,
@@ -1250,9 +1532,9 @@ impl App {
                     let folder = self.project.as_ref().map(|p| p.directory().join(""));
                     let folder = folder.unwrap_or_default().display().to_string();
                     let text = text.strip_prefix(&folder).unwrap_or(&text);
-                    let clicked = problem(ui, color, "Firmware", text);
+                    let clicked = problem(ui, color, origin, text);
                     if clicked {
-                        open = diagnostic.file.clone();
+                        open = diagnostic.file.clone().map(|f| (f, diagnostic.line));
                     }
                 }
                 for fault in &status.faults {
@@ -1282,8 +1564,8 @@ impl App {
         {
             self.canvas.selection = Selection::Pin(self.document.pin_ref(pin));
         }
-        if let Some(file) = open {
-            self.launch(Launch::Open(file));
+        if let Some((file, line)) = open {
+            self.edit(file, line);
         }
     }
 
@@ -1558,19 +1840,26 @@ impl App {
         let mut decided = false;
         Modal::new(egui::Id::unique("unsaved")).show(ctx, |ui| {
             ui.set_width(320.0);
-            ui.heading("Save the board?");
-            ui.label("It has changes that are not saved yet.");
+            ui.heading("Save your changes?");
+            let mut names = self.editor.unsaved();
+            if self.document.is_dirty() {
+                names.insert(0, "the board".to_owned());
+            }
+            ui.label(format!("Not saved yet: {}", names.join(", ")));
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 if ui.button("Save").clicked() {
-                    self.save_board(false);
-                    decided = !self.document.is_dirty();
+                    if self.document.is_dirty() {
+                        self.save_board(false);
+                    }
+                    decided = self.save_files() && !self.document.is_dirty();
                 }
                 if ui.button("Discard changes").clicked() {
                     decided = true;
                 }
                 if ui.button("Cancel").clicked() {
                     self.pending = None;
+                    self.pending_file = None;
                 }
             });
         });
@@ -1660,9 +1949,14 @@ impl eframe::App for App {
             .default_size(330.0)
             .size_range(260.0..=600.0)
             .show(ui, |ui| {
-                let bench = self.bench.as_mut();
-                self.side
-                    .ui(ui, &mut self.document, &mut self.canvas, bench, self.locked)
+                self.side.ui(
+                    ui,
+                    &mut self.document,
+                    &mut self.canvas,
+                    self.bench.as_mut(),
+                    (&mut self.daisy, self.project.as_ref()),
+                    self.locked,
+                )
             })
             .inner;
         if let Some(error) = outcome.error {
@@ -1670,24 +1964,10 @@ impl eframe::App for App {
         }
         self.follow_probe(outcome.probe);
         self.previews.extend(outcome.preview);
-
-        let outcome = CentralPanel::no_frame()
-            .show(ui, |ui| {
-                if let Some(part) = new_part {
-                    let center = self.canvas.center(ui.max_rect());
-                    let placement = at(center.x.into(), center.y.into());
-                    let name = self.document.add(part, placement);
-                    self.canvas.selection = Selection::Part(name);
-                }
-                let bench = self.bench.as_ref();
-                self.canvas.show(ui, &mut self.document, bench, self.locked)
-            })
-            .inner;
-        if let Some(error) = outcome.error {
-            self.complain(error);
+        if let Some(wish) = outcome.daisy {
+            self.daisy_wish(wish);
         }
-        self.follow_probe(outcome.probe);
-        self.previews.extend(outcome.preview);
+        self.central(ui, new_part);
 
         if self.show_devices {
             self.device_window(&ctx);

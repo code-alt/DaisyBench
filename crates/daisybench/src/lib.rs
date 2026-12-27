@@ -4,7 +4,9 @@
 pub mod app;
 pub mod bench;
 pub mod canvas;
+pub mod daisy;
 pub mod document;
+pub mod editor;
 pub mod files;
 pub mod footprint;
 pub mod keyboard;
@@ -16,4 +18,4 @@ pub mod telemetry;
 pub mod theme;
 pub mod wizard;
 
-pub use app::{App, Left, Lower, Options, Screenshot};
+pub use app::{App, Central, Left, Lower, Options, Screenshot};

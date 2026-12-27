@@ -1,4 +1,5 @@
 /target/
+/daisy/
 /build/
 /firmware/*/build/
 *.pdb

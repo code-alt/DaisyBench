@@ -2,7 +2,8 @@
 
 A desktop workbench for Electrosmith Daisy Seed projects. Draw a circuit, have it
 checked for wiring mistakes, then run the same C++ firmware on your PC that you
-would flash to the board, with live audio and MIDI.
+will put on the board, with live audio and MIDI. One button sends it to a real Daisy
+Seed.
 
 ![The demo running in the workbench](docs/workbench.png)
 
@@ -14,6 +15,7 @@ would flash to the board, with live audio and MIDI.
 | 2 | `mcu-runtime`, `sim-devices`, `audio-loopback`: libDaisy desktop shim, C ABI, hot reload, demo firmware, headless test harness | Done |
 | 3 | `audio-loopback`: real-time audio and MIDI through `cpal` and `midir` | Done |
 | 4 | `daisybench`: breadboard editor, scopes, FFT, MIDI keyboard and OLED preview | Done |
+| 5 | `daisy-link`: builds for the real Daisy and sends it over USB; code editor in the window | Done |
 
 ## Get it (Windows 10 or 11, 64 bit)
 
@@ -22,7 +24,7 @@ would flash to the board, with live audio and MIDI.
 2. Extract it to a folder of yours, such as Documents.
 3. Open `daisybench.exe` in it.
 
-There is nothing to install: the C++ compiler for your firmware is included. Windows
+There is nothing else to install: the compilers and libraries are included. Windows
 may warn about the program because it is not signed; choose More info > Run anyway.
 
 The first time, it opens the demo and plays it through the default output at
@@ -31,8 +33,25 @@ The first time, it opens the demo and plays it through the default output at
 the window.
 
 File > New project starts one of your own, with a working volume knob or with
-nothing but the Daisy. The Files tab lists its files and opens them in your
-usual programs.
+nothing but the Daisy, and opens its code. Edit it right there, or in your own editor;
+each time you save, the new version plays.
+
+## Put it on a real Daisy
+
+1. Connect the Daisy Seed by USB, and click "Send to Daisy".
+2. When DaisyBench asks for it, hold BOOT on the board, press and release RESET, then
+   release BOOT.
+3. The first time, click "Install USB driver" and allow it.
+
+![A new project's code, and the Daisy tab after sending it](docs/code.png)
+
+The program is built, written, checked and started, and stays there without the
+computer. The Daisy tab on the right shows how full the memory is, and has the rest: a
+blink test, saving and restoring what is on the board, and Electrosmith's bootloader for
+large programs. What the program prints appears in the Log.
+
+On the command line, `daisybench-flash send <project>` does the same; see the
+[daisy-link README](crates/daisy-link/README.md).
 
 ## Let an AI build it
 
@@ -49,6 +68,8 @@ hear each change as it is saved.
    workload. Rust uses its linker, and your firmware is built with its compiler.
 2. Install Rust from <https://rustup.rs>, and open a new terminal afterwards. The
    right toolchain is chosen by `rust-toolchain.toml`.
+3. For "Send to Daisy", run `scripts\daisy-kit.ps1` once. It gets the compiler for the
+   Daisy and builds libDaisy and DaisySP.
 
 ```powershell
 # The workbench
@@ -72,12 +93,6 @@ cargo run --release -p audio-loopback --bin daisybench-test -- inspect C:\synths
 cargo run --release -p audio-loopback --bin daisybench-live -- firmware\expression_delay --input sine
 ```
 
-## Put it on a real Daisy
-
-`make` in a project's folder builds a `.bin` for the Daisy Seed. The
-[firmware README](firmware/README.md#on-real-hardware) tells how to install the
-compiler once, and how to send the file to the board.
-
 ## Layout
 
 ```text
@@ -89,8 +104,10 @@ crates/board-core/   board format, circuit model and electrical rules
 crates/mcu-runtime/  compiles, runs and hot-swaps firmware
 crates/sim-devices/  knobs, buttons, LEDs, displays and automation
 crates/audio-loopback/  test signals, live audio and MIDI; daisybench-test and daisybench-live
+crates/daisy-link/   builds for a real Daisy and sends it; daisybench-flash
 crates/daisybench/   the window
-scripts/package.ps1  makes the download, with a compiler in it
+scripts/daisy-kit.ps1  gets the compiler and the libraries for a real Daisy
+scripts/package.ps1  makes the download, with the compilers in it
 ```
 
 Each folder has a README of its own.
@@ -104,4 +121,6 @@ GitHub then tests it, builds the download and adds it to the releases.
 
 [MIT](LICENSE). The parts of libDaisy and DaisySP in `firmware/third_party` are also
 under the MIT license, with their own copyright notices. Downloads include
-[LLVM-MinGW](https://github.com/mstorsjo/llvm-mingw), with its licenses in `compiler`.
+[LLVM-MinGW](https://github.com/mstorsjo/llvm-mingw), with its licenses in `compiler`, and
+in `daisy` the GNU Arm Embedded Toolchain, xPack's build tools, libDaisy and DaisySP,
+with their licenses and where to get the source code of each.

@@ -152,6 +152,7 @@ fn tell(text: &str, level: MessageLevel) {
 }
 
 fn main() -> ExitCode {
+    daisy_link::driver::install_if_asked();
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     if arguments.iter().any(|a| a == "-h" || a == "--help") {
         tell(HELP, MessageLevel::Info);

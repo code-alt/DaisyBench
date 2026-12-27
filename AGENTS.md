@@ -47,6 +47,12 @@ means that the board or firmware has a problem, 2 that nothing could be run.
    ```
 
    In PowerShell, the `| Out-String` makes it wait for the picture.
+6. Build it for the real Daisy, without needing one. This shows whether it compiles
+   there, too, and how much of the memory it fills:
+
+   ```powershell
+   daisybench-flash build <project> --json
+   ```
 
 If the user has the window open, it picks up saved source files and boards by
 itself.
@@ -61,6 +67,7 @@ itself.
 | Test signals and checks | `crates\audio-loopback\README.md`, `schemas\tests.schema.json` |
 | Names and values of controls, automation | `crates\sim-devices\README.md` |
 | What is simulated and what is not | `firmware\README.md` |
+| Real Daisy: building, sending, large programs | `crates\daisy-link\README.md` |
 | libDaisy and DaisySP | `firmware\third_party` (headers; do not edit) |
 
 ## Things that are easy to get wrong
@@ -82,23 +89,26 @@ itself.
 - Smooth knob values, or the sound crackles when they move.
 - The firmware needs `System::Delay(1)` or similar in its main loop.
 - The PC is much faster than the Daisy. Passing tests do not show that the firmware
-  is fast enough there, or that it fits: `make` in the project's folder builds it for
-  the Daisy and prints how much of the 128 KB of flash it fills. `firmware\README.md`
-  tells how to set that up.
+  is fast enough there, or that it fits; `daisybench-flash build` tells the latter.
+- In a copy of the source code, `daisybench-flash` needs `scripts\daisy-kit.ps1` to have
+  run once.
 
 ## Ask first
 
 - `daisybench-live`, and `daisybench` without `--silent` or `--screenshot`, play
   through the user's speakers and can send MIDI to real instruments. Unless asked,
   use `daisybench-test`, or `daisybench-live` with `--output off`.
-- `make program-dfu` writes to a real Daisy.
+- `daisybench-flash send`, `blink`, `bootloader` and `make program-dfu` replace the
+  program on a real Daisy, and `driver` changes Windows. `save` keeps a copy of what is
+  on it. Somebody has to press the buttons on the board; `--wait <seconds>` gives them
+  time.
 
 ## Working on DaisyBench itself
 
 - The README in each folder of `crates` explains its code.
 - Before you finish: `cargo fmt --all`,
   `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`.
-  The ignored tests need virtual audio and MIDI devices.
+  The ignored tests need virtual audio and MIDI devices, or administrator rights.
 - No allocation, locks or waiting on the audio thread;
   `crates\audio-loopback\tests\realtime_safety.rs` checks this.
 - After changing a file format, write its schema again. In PowerShell 5, `>` writes

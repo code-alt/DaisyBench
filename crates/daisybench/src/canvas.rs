@@ -478,7 +478,7 @@ impl Canvas {
 
         let selected = self.selection == Selection::Part(reference.clone());
         match item.owner {
-            Owner::Mcu => self.mcu_ui(ui, document, item, selected),
+            Owner::Mcu => self.mcu_ui(ui, document, item, bench, selected),
             Owner::Part(index) => {
                 let part = document.board().components[index].part.clone();
                 if body.double_clicked() && matches!(part, PartKind::Ssd1306(_)) {
@@ -518,7 +518,14 @@ impl Canvas {
         ui.painter().galley(position, galley, theme::TEXT);
     }
 
-    fn mcu_ui(&self, ui: &Ui, document: &Document, item: &Placed, selected: bool) {
+    fn mcu_ui(
+        &self,
+        ui: &Ui,
+        document: &Document,
+        item: &Placed,
+        bench: Option<&Bench>,
+        selected: bool,
+    ) {
         let bounds = item.footprint.bounds(item.placement);
         let Some(profile) = document.profile() else {
             return;
@@ -536,6 +543,12 @@ impl Canvas {
             Color32::from_rgb(0x17, 0x1a, 0x20),
             selected,
         );
+        if let Some(led) = profile.user_led() {
+            // At the end with the USB socket.
+            let at = bounds.center_top() + vec2(0.0, 1.4);
+            let light = bench.map_or(0.0, |b| b.live.io().output(led));
+            self.led(painter, at, 0.45, theme::ERROR, light, false);
+        }
         let Some(font) = self.view.font(0.62) else {
             return;
         };
