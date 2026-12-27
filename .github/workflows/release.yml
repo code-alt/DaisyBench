@@ -15,7 +15,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Check the version
         id: version
@@ -27,6 +27,9 @@ jobs:
           }
           "version=$version" >> $env:GITHUB_OUTPUT
 
+      - name: Update Rust
+        run: rustup update stable --no-self-update
+
       # The window's own tests need a graphics card.
       - name: Test
         run: cargo test --workspace --exclude daisybench --locked
@@ -35,7 +38,7 @@ jobs:
         shell: pwsh
         run: scripts/package.ps1 -Version ${{ steps.version.outputs.version }}
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: github.ref_type != 'tag'
         with:
           name: DaisyBench

@@ -36,6 +36,10 @@ if (-not $Compiler) {
 }
 
 Write-Host "Building DaisyBench"
+# Programs that are given to others must not contain the folders of the PC that built
+# them, which usually have someone's name in them. This needs Rust 1.101.
+$env:CARGO_PROFILE_RELEASE_TRIM_PATHS = "all"
+$env:CARGO_PROFILE_RELEASE_STRIP = "true"
 cargo build --release --workspace --locked
 if ($LASTEXITCODE -ne 0) { throw "DaisyBench does not build." }
 foreach ($program in "daisybench", "daisybench-test", "daisybench-live", "board-check") {
