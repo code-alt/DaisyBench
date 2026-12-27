@@ -16,6 +16,7 @@ mod abi;
 mod clock;
 mod compile;
 mod engine;
+mod extras;
 mod firmware;
 mod io;
 mod pins;
@@ -28,6 +29,7 @@ pub use compile::{
     Build, BuildError, Diagnostic, DiagnosticLevel, Toolchain, bundled_compiler, home,
 };
 pub use engine::{AudioEngine, EngineControl, engine};
+pub use extras::Extras;
 pub use firmware::{
     AudioFormat, AudioProcessor, Fault, FaultKind, LoadError, MainLoop, MainState, start,
 };

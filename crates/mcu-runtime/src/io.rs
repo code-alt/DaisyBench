@@ -5,6 +5,7 @@
 //! used from the audio thread and never lock, allocate or wait.
 
 use std::collections::VecDeque;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, RwLock};
 
@@ -25,11 +26,13 @@ pub enum PinUse {
     Unused,
     /// Analog without telling whether it is for the ADC; reported as [`PinMode::Adc`].
     Mode(PinMode),
+    /// Wired to the SD card, whatever else the firmware does with it.
+    SdCard,
 }
 
 impl PinUse {
     /// In the order of `db_pin_mode`.
-    const ALL: [PinUse; 15] = [
+    const ALL: [PinUse; 16] = [
         PinUse::Unused,
         PinUse::Mode(PinMode::GpioIn),
         PinUse::Mode(PinMode::GpioOut),
@@ -45,6 +48,7 @@ impl PinUse {
         PinUse::Mode(PinMode::SpiCs),
         PinUse::Mode(PinMode::UartTx),
         PinUse::Mode(PinMode::UartRx),
+        PinUse::SdCard,
     ];
 
     fn from_abi(value: u8) -> Self {
@@ -168,6 +172,14 @@ impl Log {
     }
 }
 
+/// A folder that serves as the SD card.
+#[derive(Debug)]
+struct Card {
+    folder: PathBuf,
+    /// The log says where it is.
+    announced: bool,
+}
+
 pub struct McuIo {
     logic_volts: f32,
     pins: Box<[Pin]>,
@@ -175,6 +187,7 @@ pub struct McuIo {
     midi_out: ArrayQueue<MidiChunk>,
     dropped_midi: AtomicU64,
     buses: RwLock<Buses>,
+    card: Mutex<Option<Card>>,
     log: Mutex<Log>,
 }
 
@@ -198,6 +211,7 @@ impl McuIo {
             midi_out: ArrayQueue::new(MIDI_OUT_CAPACITY),
             dropped_midi: AtomicU64::new(0),
             buses: RwLock::default(),
+            card: Mutex::default(),
             log: Mutex::default(),
         })
     }
@@ -303,6 +317,16 @@ impl McuIo {
         }
     }
 
+    /// Puts an SD card in the slot, whose files are those of `folder`. The folder is
+    /// made when firmware first looks for the card.
+    pub fn insert_card(&self, folder: PathBuf) {
+        let card = Card {
+            folder,
+            announced: false,
+        };
+        *self.card.lock().unwrap_or_else(|e| e.into_inner()) = Some(card);
+    }
+
     pub fn log(&self, source: LogSource, text: impl Into<String>) {
         let mut log = self.log.lock().unwrap_or_else(|e| e.into_inner());
         log.push(source, text.into());
@@ -325,11 +349,17 @@ impl McuIo {
         for input in &self.midi_in {
             while input.bytes.pop().is_some() {}
         }
+        if let Some(card) = &mut *self.card.lock().unwrap_or_else(|e| e.into_inner()) {
+            card.announced = false;
+        }
     }
 
     // --- The firmware --------------------------------------------------------
 
     pub(crate) fn configure(&self, pin: u16, mode: u8, pull: u8) {
+        if self.pin_use(pin).0 == PinUse::SdCard {
+            return;
+        }
         if let Some(pin) = self.pin(pin) {
             pin.mode.store(mode, Relaxed);
             pin.pull.store(pull, Relaxed);
@@ -395,6 +425,28 @@ impl McuIo {
             (None, Some(rx)) => rx.fill(0xff),
             (None, None) => {}
         }
+    }
+
+    /// The folder of the SD card, if there is one.
+    pub(crate) fn open_card(&self) -> Option<PathBuf> {
+        let mut slot = self.card.lock().unwrap_or_else(|e| e.into_inner());
+        let card = slot.as_mut()?;
+        let folder = card.folder.display();
+        if let Err(error) = std::fs::create_dir_all(&card.folder) {
+            let text = format!("The folder for the SD card, {folder}, cannot be made: {error}");
+            self.log(LogSource::Error, text);
+            return None;
+        }
+        if !card.announced {
+            self.log(
+                LogSource::Info,
+                format!("The SD card is the folder {folder}"),
+            );
+            card.announced = true;
+        }
+        // In this form, Windows gives no names a special meaning.
+        let plain = std::fs::canonicalize(&card.folder);
+        Some(plain.unwrap_or_else(|_| card.folder.clone()))
     }
 
     pub(crate) fn take_midi(&self, port: u8, out: &mut [u8]) -> usize {
@@ -492,6 +544,37 @@ mod tests {
         assert!(io.read_level(5), "released, so the pull-up wins");
         io.write_output(5, 0.0);
         assert!(!io.read_level(5));
+    }
+
+    #[test]
+    fn pins_of_the_sd_card_stay_with_it() {
+        let io = McuIo::new(3.3);
+        let sd_card = PinUse::ALL.len() as u8 - 1;
+        io.configure(5, INPUT, 1);
+        io.configure(5, sd_card, 0);
+        io.configure(5, INPUT, 1);
+        assert_eq!(io.pin_use(5).0, PinUse::SdCard);
+        io.reset();
+        assert_eq!(io.pin_use(5).0, PinUse::Unused);
+    }
+
+    #[test]
+    fn the_folder_of_the_sd_card_is_made_when_needed() {
+        let io = McuIo::new(3.3);
+        assert_eq!(io.open_card(), None, "the slot is empty");
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("sdcard");
+        io.insert_card(folder.clone());
+        assert!(!folder.exists());
+        io.open_card().unwrap();
+        assert!(folder.is_dir());
+        io.open_card().unwrap();
+        assert_eq!(io.log_since(0).len(), 1, "said once");
+
+        std::fs::write(dir.path().join("file"), "").unwrap();
+        io.insert_card(dir.path().join("file"));
+        assert_eq!(io.open_card(), None);
+        assert_eq!(io.log_since(1)[0].source, LogSource::Error);
     }
 
     #[test]

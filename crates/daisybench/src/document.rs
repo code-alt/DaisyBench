@@ -13,7 +13,7 @@ use board_core::{
     Board, Component, ErcOptions, McuProfile, Net, PartKind, PinConfig, PinRef, ProfileRegistry,
     Report, SCHEMA_VERSION, StructureError, ValidatedBoard, erc, validate,
 };
-use mcu_runtime::PinMismatch;
+use mcu_runtime::{PinMismatch, PinUse};
 
 use crate::footprint::Footprint;
 
@@ -653,11 +653,15 @@ impl Document {
             .iter()
             .filter_map(|m| {
                 let index = profile.find_pin(&m.pin)?;
-                let config = m.firmware.map(|(mode, pull)| PinConfig {
-                    // The peripheral belongs to the old mode.
-                    label: self.pin_config(index).and_then(|c| c.label.clone()),
-                    ..PinConfig::with_pull(mode, pull)
-                });
+                let config = match m.firmware {
+                    (PinUse::Mode(mode), pull) => Some(PinConfig {
+                        // The peripheral belongs to the old mode.
+                        label: self.pin_config(index).and_then(|c| c.label.clone()),
+                        ..PinConfig::with_pull(mode, pull)
+                    }),
+                    // Boards do not mention the pins of the SD card.
+                    (PinUse::Unused | PinUse::SdCard, _) => None,
+                };
                 Some((index, config))
             })
             .collect();
@@ -938,11 +942,11 @@ mod tests {
         let mismatch = |pin: &str, firmware| PinMismatch {
             pin: pin.to_owned(),
             board: None,
-            firmware,
+            firmware: (firmware, Pull::None),
         };
         document.adopt_pins(&[
-            mismatch("A0", Some((PinMode::Adc, Pull::None))),
-            mismatch("D1", None),
+            mismatch("A0", PinUse::Mode(PinMode::Adc)),
+            mismatch("D1", PinUse::SdCard),
         ]);
         assert_eq!(
             document.pin_config(a0),

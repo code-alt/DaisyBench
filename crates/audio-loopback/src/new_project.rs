@@ -404,7 +404,8 @@ mod tests {
         }
         std::fs::write(
             dir.path().join("main.cpp"),
-            "#include \"daisy_seed.h\"\n#include \"daisysp.h\"\ndaisysp::Oscillator osc;\n",
+            "#include \"daisy_seed.h\"\n#include \"daisysp.h\"\n#include \"fatfs.h\"\n\
+             daisysp::Oscillator osc;\ndaisysp::ReverbSc verb;\ndaisy::FatFSInterface fsi;\n",
         )
         .unwrap();
         let tool = find_msvc_tools::find_tool("x86_64-pc-windows-msvc", "cl.exe").unwrap();

@@ -340,6 +340,120 @@ fn text_and_midi_can_be_inspected() {
 }
 
 #[test]
+fn firmware_without_audio_runs() {
+    let dir = project("0.0f");
+    let source = r#"
+#include "daisy_seed.h"
+using namespace daisy;
+DaisySeed hw;
+int main()
+{
+    hw.Init();
+    hw.StartLog();
+    AdcChannelConfig adc;
+    adc.InitSingle(seed::A0);
+    hw.adc.Init(&adc, 1);
+    hw.adc.Start();
+    while(1)
+    {
+        hw.PrintLine("%d ms, knob %d", static_cast<int>(System::GetNow()),
+                     static_cast<int>(hw.adc.GetFloat(0) * 100.0f + 0.5f));
+        System::Delay(500);
+    }
+}
+"#;
+    fs::write(dir.path().join("main.cpp"), source).unwrap();
+    let arguments = ["inspect", ".", "--set", "RV1=0.2", "--seconds", "1.2"];
+    let (output, text) = run(dir.path(), &[&arguments[..], &["--json"]].concat());
+    assert_eq!(output.status.code(), Some(0), "{text}");
+    let report = json(&output);
+    assert_eq!(report["plays_audio"], false);
+    assert_eq!(
+        report["printed"].as_array().unwrap()[2..],
+        ["12 ms, knob 20", "512 ms, knob 20", "1012 ms, knob 20"]
+    );
+    let (_, text) = run(dir.path(), &arguments);
+    assert!(text.contains("did not start its audio"), "{text}");
+
+    // Fine, unless a test is about sound.
+    let (output, text) = run(dir.path(), &["."]);
+    assert_eq!(output.status.code(), Some(0), "{text}");
+    assert!(text.contains("Note: the firmware did not start"), "{text}");
+    let test = r#"{"baseline": false, "tests": [
+        {"name": "level", "checks": [{"measure": "peak_db", "min": -20}]}]}"#;
+    fs::write(dir.path().join("tests.json"), test).unwrap();
+    let (output, text) = run(dir.path(), &["."]);
+    assert_eq!(output.status.code(), Some(1), "{text}");
+    assert!(text.contains("  the firmware did not start"), "{text}");
+}
+
+#[test]
+fn the_sd_card_can_be_inspected() {
+    let dir = project("knob");
+    let source = fs::read_to_string(dir.path().join("main.cpp")).unwrap();
+    let source = source
+        .replace("using namespace", "#include \"fatfs.h\"\nusing namespace")
+        .replace(
+            "void Callback",
+            "SdmmcHandler sd;\nFatFSInterface fsi;\nFIL file;\nvoid Callback",
+        )
+        .replace(
+            "    while(1)",
+            r#"
+    hw.StartLog();
+    SdmmcHandler::Config config;
+    config.Defaults();
+    sd.Init(config);
+    fsi.Init(FatFSInterface::Config::MEDIA_SD);
+    f_mount(&fsi.GetSDFileSystem(), "/", 1);
+    f_mkdir("logs");
+    f_open(&file, "logs/count.txt", FA_OPEN_APPEND | FA_WRITE);
+    f_puts("one more", &file);
+    f_close(&file);
+    f_open(&file, "open.txt", FA_CREATE_ALWAYS | FA_WRITE);
+    f_puts("lost", &file);
+    while(1)"#,
+        );
+    fs::write(dir.path().join("main.cpp"), source).unwrap();
+    let card = dir.path().join("sdcard");
+    fs::create_dir_all(card.join("logs")).unwrap();
+    fs::write(card.join("logs/count.txt"), "before, ").unwrap();
+
+    // The same each time, as nothing changes the project's files.
+    for _ in 0..2 {
+        let arguments = ["inspect", ".", "--save", ".", "--seconds", "0.1", "--json"];
+        let (output, text) = run(dir.path(), &arguments);
+        assert_eq!(output.status.code(), Some(0), "{text}");
+        let report: serde_json::Value = serde_json::from_str(&text).unwrap();
+        let expected = serde_json::json!([
+            { "name": "logs/count.txt", "bytes": 16 },
+            { "name": "open.txt", "bytes": 0 },
+        ]);
+        assert_eq!(report["sd_card"]["files"], expected);
+        let printed = report["printed"].as_array().unwrap();
+        let last = printed.last().unwrap().as_str().unwrap();
+        assert!(last.contains("open.txt was still open"), "{last}");
+        let after = Path::new(report["sd_card"]["saved"].as_str().unwrap());
+        assert_eq!(after, dir.path().join("sdcard-after"));
+        let text = fs::read_to_string(after.join("logs/count.txt")).unwrap();
+        assert_eq!(text, "before, one more");
+        let text = fs::read_to_string(card.join("logs/count.txt")).unwrap();
+        assert_eq!(text, "before, ");
+    }
+    let (_, text) = run(dir.path(), &["inspect", "."]);
+    assert!(text.contains("logs/count.txt, 16 bytes"), "{text}");
+
+    // Nothing else can be wired to its pins.
+    let pins = r#""pins": {"D1": {"mode": "gpio_in", "pull": "up"}, "#;
+    let board = BOARD.replace("\"pins\": {\"A0\"", &format!("{pins}\"A0\""));
+    fs::write(dir.path().join("board.json"), board).unwrap();
+    let (output, text) = run(dir.path(), &["inspect", "."]);
+    assert_eq!(output.status.code(), Some(1), "{text}");
+    let problem = "D1: gpio_in with pull-up on the board but for the SD card in the firmware";
+    assert!(text.contains(problem), "{text}");
+}
+
+#[test]
 fn projects_can_be_started() {
     let dir = tempfile::tempdir().unwrap();
     let (output, text) = run(dir.path(), &["new", "synths/first", "--json"]);

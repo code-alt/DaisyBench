@@ -53,6 +53,9 @@ void RunTimers(uint64_t now_us);
 void RunDac(uint64_t now_us);
 bool AudioIsRunning();
 
+/** Closes the files that the firmware left open, when its main loop is over. */
+void RemoveCard();
+
 /** Delivers waiting MIDI to firmware that never polls for it. */
 void DeliverUnpolledMidi();
 

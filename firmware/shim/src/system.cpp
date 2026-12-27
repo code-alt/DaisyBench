@@ -383,3 +383,19 @@ void RunTimers(uint64_t now_us)
     }
 }
 } // namespace daisybench
+
+namespace
+{
+uint64_t next_random = 1;
+}
+
+// As in newlib, the C library of the Daisy's compiler.
+int daisybench_rand()
+{
+    next_random = next_random * 6364136223846793005u + 1;
+    return static_cast<int>((next_random >> 32) & RAND_MAX);
+}
+void daisybench_srand(unsigned seed)
+{
+    next_random = seed;
+}

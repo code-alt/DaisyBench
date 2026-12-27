@@ -21,9 +21,10 @@ The first build also compiles the shim, libDaisy and DaisySP into
 - `Project` finds the source code and reads `daisybench.json`.
 - `Toolchain` locates a compiler, compiles, and returns errors with file and line.
   Set `DAISYBENCH_HOME` to the repository if a program is run from elsewhere.
+- `Extras` tells from the code which optional parts of the libraries a project needs.
 - `start` loads a build and splits it into a `MainLoop`, with a thread of its own,
   and an `AudioProcessor`.
-- `McuIo` is the outside world: pin voltages, bus devices, MIDI and the log.
+- `McuIo` is the outside world: pin voltages, bus devices, MIDI, the SD card and the log.
 - `AudioEngine` belongs to the audio thread. It adapts any buffer size to the
   firmware's block size, which costs one block of latency, and crossfades to new
   firmware within 20 ms.
@@ -36,6 +37,13 @@ The first build also compiles the shim, libDaisy and DaisySP into
 With `ClockMode::Realtime` the firmware follows the computer's clock. With
 `ClockMode::Lockstep` time moves only when the test says so, and the main loop
 runs in between. Results are then the same to the last bit in every run.
+
+## SD card
+
+`firmware/shim/src/sdcard.cpp` has the functions of FatFs, on a folder of this PC.
+`tests/firmware/sdcard.cpp` tries all of them, and `sdcard.txt` next to it is what the
+program printed with the FatFs of libDaisy, on a disk in memory. The simulation has to
+print the same.
 
 ## Real-time safety
 

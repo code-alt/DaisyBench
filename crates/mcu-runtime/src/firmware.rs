@@ -167,6 +167,7 @@ impl Host {
                 spi_transfer,
                 midi_read,
                 midi_write,
+                sd_card,
                 log,
                 fault,
                 flush_denormals: (mode == ClockMode::Realtime).into(),
@@ -262,6 +263,18 @@ unsafe extern "C" fn midi_write(context: *mut c_void, port: u8, data: *const u8,
     let host = unsafe { host(context) };
     let message = unsafe { bytes(data, size) }.unwrap_or_default();
     host.io.put_midi(port, host.clock.now(), message);
+}
+unsafe extern "C" fn sd_card(context: *mut c_void, path: *mut c_char, size: u32) -> u32 {
+    let out = unsafe { bytes_mut(path.cast(), size) }.unwrap_or_default();
+    let folder = unsafe { host(context) }.io.open_card();
+    let Some(path) = folder.as_deref().and_then(Path::to_str) else {
+        return 0;
+    };
+    let Some(out) = out.get_mut(..path.len()) else {
+        return 0;
+    };
+    out.copy_from_slice(path.as_bytes());
+    path.len() as u32
 }
 unsafe extern "C" fn log(context: *mut c_void, text: *const c_char, size: u32) {
     let text = unsafe { bytes(text.cast(), size) }.unwrap_or_default();

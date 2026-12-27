@@ -2,7 +2,7 @@
 
 use std::ffi::{c_char, c_void};
 
-pub const ABI_VERSION: u32 = 2;
+pub const ABI_VERSION: u32 = 3;
 /// Largest block libDaisy allows, in frames.
 pub const MAX_BLOCK_SIZE: usize = 256;
 pub const NO_PIN: u16 = 0xffff;
@@ -27,6 +27,7 @@ pub struct HostApi {
     pub spi_transfer: unsafe extern "C" fn(*mut c_void, u8, u16, *const u8, *mut u8, u32),
     pub midi_read: unsafe extern "C" fn(*mut c_void, u8, *mut u8, u32) -> u32,
     pub midi_write: unsafe extern "C" fn(*mut c_void, u8, *const u8, u32),
+    pub sd_card: unsafe extern "C" fn(*mut c_void, *mut c_char, u32) -> u32,
     pub log: unsafe extern "C" fn(*mut c_void, *const c_char, u32),
     pub fault: unsafe extern "C" fn(*mut c_void, u32, *const c_char),
     pub flush_denormals: u32,

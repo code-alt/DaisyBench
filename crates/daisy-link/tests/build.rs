@@ -167,6 +167,66 @@ fn every_change_counts_whatever_its_time() {
     assert!(!again.warnings.is_empty(), "LEVEL is defined twice");
 }
 
+/// Records a reverb. Neither is there unless one asks for it.
+const RECORDER: &str = r#"#include "daisy_seed.h"
+#include "daisysp.h"
+#include "fatfs.h"
+
+using namespace daisy;
+
+DaisySeed hw;
+SdmmcHandler sd;
+FatFSInterface fsi;
+WavWriter<16384> writer;
+daisysp::ReverbSc verb;
+
+int main()
+{
+    hw.Init();
+    SdmmcHandler::Config config;
+    config.Defaults();
+    sd.Init(config);
+    fsi.Init(FatFSInterface::Config::MEDIA_SD);
+    f_mount(&fsi.GetSDFileSystem(), fsi.GetSDPath(), 1);
+    verb.Init(hw.AudioSampleRate());
+    float sound[2] = {1.0f, 1.0f};
+    writer.Init({hw.AudioSampleRate(), 2, 16});
+    writer.OpenFile("verb.wav");
+    while(true)
+    {
+        verb.Process(sound[0], sound[1], &sound[0], &sound[1]);
+        writer.Sample(sound);
+        writer.Write();
+    }
+}
+"#;
+
+#[test]
+fn optional_parts_are_there_when_needed() {
+    let Some(kit) = kit() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path();
+    write(folder, &[("main.cpp", RECORDER), ("Makefile", MAKEFILE)]);
+    let program = make(&kit, folder).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(program.warnings, []);
+
+    // The same as with the lines that Electrosmith's examples have.
+    let lines = "USE_DAISYSP_LGPL = 1\nUSE_FATFS = 1\n";
+    let makefile = MAKEFILE.replace("include ", &format!("{lines}include "));
+    write(folder, &[("Makefile", &makefile)]);
+    assert_eq!(make(&kit, folder).unwrap().data, program.data);
+
+    // Without a Makefile, and after a program that did not need them.
+    std::fs::remove_file(folder.join("Makefile")).unwrap();
+    write(
+        folder,
+        &[("main.cpp", "#include \"daisy_seed.h\"\nint main() {}\n")],
+    );
+    make(&kit, folder).unwrap();
+    write(folder, &[("main.cpp", RECORDER)]);
+    make(&kit, folder).unwrap_or_else(|e| panic!("{e:?}"));
+}
+
 #[test]
 fn files_that_the_makefile_forgets_are_named() {
     let Some(kit) = kit() else { return };

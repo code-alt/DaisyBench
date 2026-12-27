@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use audio_loopback::live::{AudioSettings, Live, PROBES, Probe};
 use board_core::PinRef;
-use mcu_runtime::{PinMismatch, Project, Toolchain, compare_pins};
+use mcu_runtime::{BuildState, PinMismatch, Project, Toolchain, compare_pins};
 use sim_devices::{Curve, Panel};
 
 use crate::document::Document;
@@ -125,8 +125,9 @@ impl Bench {
     /// Pins that the board and the running firmware disagree about.
     pub fn pin_mismatches(&self, document: &Document) -> Vec<PinMismatch> {
         let status = self.live.firmware.status();
-        // The firmware sets up its pins before it starts the audio.
-        if !status.format.is_some_and(|f| f.running) {
+        // The firmware sets up its pins before it starts the audio, if it does.
+        let has_audio = status.format.is_some_and(|f| f.running);
+        if !has_audio && status.build != BuildState::Current {
             return Vec::new();
         }
         let board = document.valid().0;

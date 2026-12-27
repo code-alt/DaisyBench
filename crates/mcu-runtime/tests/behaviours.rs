@@ -196,3 +196,23 @@ fn instances_of_one_build_do_not_share_variables() {
     assert!(a.audio.has_crashed());
     assert_eq!(b.block(1.0)[0], 0.5);
 }
+
+#[test]
+fn habits_from_the_official_examples_work() {
+    let card = tempfile::tempdir().unwrap();
+    let io = McuIo::new(3.3);
+    io.insert_card(card.path().to_owned());
+    let rig = Rig::start(&common::build("examples.cpp"), io);
+    let expected = [
+        "10 ticks",
+        // The first two of newlib.
+        "rand 1481765933 1085377743",
+        "same, up to 2147483647",
+        "heap is fine",
+        "5 written, 5 read",
+    ];
+    assert_eq!(rig.printed()[2..], expected);
+    let fault = only_fault(&rig);
+    assert_eq!(fault.kind, FaultKind::Crash);
+    assert!(fault.first.contains("breakpoint"), "{fault}");
+}

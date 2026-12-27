@@ -62,6 +62,7 @@ const char* DescribeException(DWORD code)
         case EXCEPTION_INT_DIVIDE_BY_ZERO: return "integer division by zero";
         case EXCEPTION_STACK_OVERFLOW: return "stack overflow";
         case EXCEPTION_ILLEGAL_INSTRUCTION: return "illegal instruction";
+        case EXCEPTION_BREAKPOINT: return "breakpoint, where a Daisy without a debugger stops";
         case 0xE06D7363: // Visual C++
         case 0x20474343: // Clang
             return "uncaught C++ exception";
@@ -82,9 +83,8 @@ int32_t RunMainCpp()
     }
 }
 
-int32_t RunMain()
+int32_t RunMainGuarded()
 {
-    current_thread = Thread::MainLoop;
     __try
     {
         return RunMainCpp();
@@ -94,6 +94,14 @@ int32_t RunMain()
         Report(DB_FAULT_CRASH, DescribeException(GetExceptionCode()));
         return DB_MAIN_CRASHED;
     }
+}
+
+int32_t RunMain()
+{
+    current_thread       = Thread::MainLoop;
+    const int32_t result = RunMainGuarded();
+    RemoveCard();
+    return result;
 }
 
 /** A crash silences the firmware, as a hard fault would, but not the workbench. */
@@ -227,6 +235,15 @@ void ConfigurePin(daisy::Pin pin, db_pin_mode mode, db_pull pull)
 
 namespace
 {
+/** Added to every block. Writing past the end of one mostly goes unnoticed on a
+ *  Daisy, but Windows would end the whole workbench. */
+constexpr std::size_t kSpareBytes = 256;
+
+std::size_t WithSpare(std::size_t size)
+{
+    return size > SIZE_MAX - kSpareBytes ? SIZE_MAX : size + kSpareBytes;
+}
+
 void NoteAllocation(const char* what)
 {
     if(InAudioCallback())
@@ -236,7 +253,7 @@ void NoteAllocation(const char* what)
 void* AllocateForNew(std::size_t size)
 {
     NoteAllocation("operator new");
-    if(void* block = (malloc)(size ? size : 1))
+    if(void* block = (malloc)(WithSpare(size)))
         return block;
     throw std::bad_alloc();
 }
@@ -244,7 +261,7 @@ void* AllocateForNew(std::size_t size)
 void* AllocateAligned(std::size_t size, std::align_val_t alignment)
 {
     NoteAllocation("operator new");
-    if(void* block = _aligned_malloc(size ? size : 1, static_cast<std::size_t>(alignment)))
+    if(void* block = _aligned_malloc(WithSpare(size), static_cast<std::size_t>(alignment)))
         return block;
     throw std::bad_alloc();
 }
@@ -295,17 +312,25 @@ daisybench_firmware(const db_host_api* host)
 void* daisybench_malloc(std::size_t size)
 {
     daisybench::NoteAllocation("malloc");
-    return (malloc)(size);
+    return (malloc)(daisybench::WithSpare(size));
 }
 void* daisybench_calloc(std::size_t count, std::size_t size)
 {
     daisybench::NoteAllocation("calloc");
-    return (calloc)(count, size);
+    if(size != 0 && count > SIZE_MAX / size)
+        return nullptr;
+    return (calloc)(daisybench::WithSpare(count * size), 1);
 }
 void* daisybench_realloc(void* block, std::size_t size)
 {
     daisybench::NoteAllocation("realloc");
-    return (realloc)(block, size);
+    return (realloc)(block, daisybench::WithSpare(size));
+}
+
+void daisybench_assembly(const char* code)
+{
+    if(std::strstr(code, "bkpt"))
+        RaiseException(EXCEPTION_BREAKPOINT, 0, 0, nullptr);
 }
 
 // The array and nothrow forms call these.

@@ -8,12 +8,16 @@ $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
 $work = Join-Path ([IO.Path]::GetTempPath()) "daisybench-vendor-$PID"
 
-function Get-Source($name, $commit) {
+function Get-Source($name, $commit, $submodule) {
     $dir = Join-Path $work $name
     git init -q $dir
     git -C $dir fetch -q --depth 1 "https://github.com/electro-smith/$name" $commit
     git -C $dir -c advice.detachedHead=false checkout -q FETCH_HEAD
     if ($LASTEXITCODE -ne 0) { throw "could not fetch $name at $commit" }
+    if ($submodule) {
+        git -C $dir submodule --quiet update --init --depth 1 -- $submodule
+        if ($LASTEXITCODE -ne 0) { throw "could not fetch $submodule" }
+    }
     $dir
 }
 
@@ -25,15 +29,16 @@ function Copy-Files($from, $to, $files) {
     }
 }
 
-# Peripheral headers declare the API; firmware/shim implements it. SD card, USB
-# host and WAV playback need FatFs and the ST USB stack and are left out.
+# Peripheral headers declare the API; firmware/shim implements it, and that of FatFs
+# for SD cards. USB host needs the ST USB stack and is left out.
 $libDaisy = @(
     'LICENSE'
     'src/daisy_core.h', 'src/daisy_seed.h', 'src/daisy_seed.cpp', 'src/version.h'
     'src/per/adc.h', 'src/per/dac.h', 'src/per/gpio.h', 'src/per/i2c.h', 'src/per/pwm.h'
-    'src/per/qspi.h', 'src/per/rng.h', 'src/per/sai.h', 'src/per/spi.h', 'src/per/tim.h'
+    'src/per/qspi.h', 'src/per/rng.h', 'src/per/sai.h', 'src/per/sdmmc.h', 'src/per/spi.h'
+    'src/per/tim.h'
     'src/per/uart.h', 'src/per/spiMultislave.h', 'src/per/spiMultislave.cpp'
-    'src/sys/dma.h', 'src/sys/system.h'
+    'src/sys/dma.h', 'src/sys/fatfs.h', 'src/sys/system.h'
     'src/hid/audio.h', 'src/hid/usb.h', 'src/hid/usb_midi.h', 'src/hid/logger.h'
     'src/hid/logger.cpp', 'src/hid/logger_impl.h', 'src/hid/midi.h', 'src/hid/midi.cpp'
     'src/hid/MidiEvent.h', 'src/hid/midi_parser.h', 'src/hid/midi_parser.cpp'
@@ -51,12 +56,19 @@ $libDaisy = @(
     'src/util/FixedCapStr.h', 'src/util/MappedValue.h', 'src/util/MappedValue.cpp'
     'src/util/oled_fonts.h', 'src/util/oled_fonts.c', 'src/util/PersistentStorage.h'
     'src/util/ringbuffer.h', 'src/util/scopedirqblocker.h', 'src/util/Stack.h'
-    'src/util/unique_id.h', 'src/util/VoctCalibration.h'
+    'src/util/unique_id.h', 'src/util/VoctCalibration.h', 'src/util/wav_format.h'
+    'src/util/FileReader.h', 'src/util/FileTable.h', 'src/util/WavParser.h'
+    'src/util/WavPlayer.h', 'src/util/WavWriter.h'
+    'src/util/WaveTableLoader.h', 'src/util/WaveTableLoader.cpp'
     'src/dev/codec_ak4556.h', 'src/dev/codec_ak4556.cpp', 'src/dev/codec_pcm3060.h'
     'src/dev/codec_pcm3060.cpp', 'src/dev/codec_wm8731.h', 'src/dev/codec_wm8731.cpp'
     'src/dev/sdram.h', 'src/dev/leddriver.h', 'src/dev/mpr121.h', 'src/dev/sr_4021.h'
     'src/dev/sr_595.h', 'src/dev/sr_595.cpp', 'src/dev/mcp23x17.h', 'src/dev/apds9960.h'
-    'src/dev/oled_ssd130x.h', 'src/dev/oled_sh1106.h'
+    'src/dev/oled_ssd130x.h', 'src/dev/oled_sh1106.h', 'src/dev/oled_ssd1327.h'
+    'src/dev/oled_ssd1351.h', 'src/dev/dotstar.h', 'src/dev/dps310.h', 'src/dev/icm20948.h'
+    'src/dev/lcd_hd44780.h', 'src/dev/lcd_hd44780.cpp', 'src/dev/max11300.h'
+    'src/dev/neopixel.h', 'src/dev/neotrellis.h', 'src/dev/tca9534.h', 'src/dev/tlv493d.h'
+    'Middlewares/Third_Party/FatFs/src/ff.h'
 )
 
 try {
@@ -71,11 +83,12 @@ try {
     if ($fixed -eq $text) { throw 'daisy_core.h has changed; check whether the fix is still needed' }
     [IO.File]::WriteAllText($core, $fixed)
 
-    $source = Get-Source 'DaisySP' $DaisySPCommit
+    $source = Get-Source 'DaisySP' $DaisySPCommit 'DaisySP-LGPL'
     Remove-Item -Recurse -Force (Join-Path $here 'DaisySP') -ErrorAction SilentlyContinue
-    $files = Get-ChildItem (Join-Path $source 'Source') -Recurse -File -Include *.h, *.cpp |
+    $folders = 'Source', 'DaisySP-LGPL/Source' | ForEach-Object { Join-Path $source $_ }
+    $files = Get-ChildItem $folders -Recurse -File -Include *.h, *.cpp |
         ForEach-Object { $_.FullName.Substring($source.Length + 1) }
-    Copy-Files $source (Join-Path $here 'DaisySP') (@('LICENSE') + $files)
+    Copy-Files $source (Join-Path $here 'DaisySP') (@('LICENSE', 'DaisySP-LGPL/LICENSE') + $files)
 }
 finally {
     Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
@@ -84,9 +97,9 @@ finally {
 @'
 # Third-party sources
 
-Copies made by `vendor.ps1`. Both are MIT licensed; see the LICENSE file in each
-directory. The only change is a name given to one struct in `daisy_core.h`,
-which C++20 requires.
+Copies made by `vendor.ps1`. Both are MIT licensed, apart from the parts below; see the
+LICENSE file in each directory. The only change is a name given to one struct in
+`daisy_core.h`, which C++20 requires.
 
 | Library | Commit |
 | --- | --- |
@@ -94,5 +107,10 @@ which C++20 requires.
 | [DaisySP](https://github.com/electro-smith/DaisySP) | `DAISYSP_COMMIT` |
 
 libDaisy is reduced to the files that do not touch hardware, plus the peripheral
-headers that `firmware/shim` implements. DaisySP-LGPL is not included.
+headers that `firmware/shim` implements.
+
+- `DaisySP/DaisySP-LGPL` has the effects and filters that are under the LGPL 2.1, such as
+  `ReverbSc` and `MoogLadder`.
+- `libDaisy/Middlewares/Third_Party/FatFs/src/ff.h` is the interface of ChaN's FatFs; its
+  license is at the top of the file.
 '@.Replace('LIBDAISY_COMMIT', $LibDaisyCommit).Replace('DAISYSP_COMMIT', $DaisySPCommit) | Set-Content -Encoding ascii (Join-Path $here 'README.md')

@@ -14,6 +14,7 @@ DaisyBench on another PC.)
 | `board.json` | the parts and their wiring |
 | `tests.json` | test signals and what has to come out |
 | `daisybench.json` | names the board; can add include folders and defines |
+| `sdcard` | what is on the SD card, if the firmware uses one |
 | `Makefile` | how it is built for the real Daisy; finds `.cpp` files here and one folder below |
 
 ## Check your work

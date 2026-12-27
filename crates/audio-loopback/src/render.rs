@@ -7,21 +7,23 @@ use board_core::resolve::Owner;
 use board_core::{PinMode, Pull, ValidatedBoard};
 use mcu_runtime::{
     AudioFormat, ClockMode, Fault, LoadError, LogSource, MainState, McuIo, MidiPort, PinMismatch,
-    PinUse, compare_pins, start,
+    PinUse, Project, compare_pins, start,
 };
 use sim_devices::{Automation, Panel, Workbench};
 
+use crate::card::CardCopy;
 use crate::signal::{Signal, SignalError};
 use crate::{DisplayFrame, Frame};
 
 /// Time between updates of controls and pins, in microseconds.
 const STEP_US: u64 = 1000;
-/// How long the firmware may take to start its audio, in its own time.
+/// How long the firmware may take to start its audio, in its own time. After that,
+/// it counts as a program without sound.
 const STARTUP_LIMIT_US: u64 = 5_000_000;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct MidiMessage {
-    /// Seconds from the start of the audio.
+    /// Seconds from the start of the audio or, if there is none, from reset.
     pub at: f64,
     pub port: MidiPort,
     pub bytes: Vec<u8>,
@@ -31,7 +33,7 @@ pub struct MidiMessage {
 pub struct Scenario<'a> {
     pub board: &'a ValidatedBoard,
     pub input: &'a Signal,
-    /// Folder for relative file names in `input`.
+    /// Folder of the project, for relative file names in `input` and the SD card.
     pub folder: &'a Path,
     pub seconds: f64,
     /// Control positions from the start on, by index into the board's controls.
@@ -47,10 +49,10 @@ pub enum RenderError {
     Load(#[from] LoadError),
     #[error(transparent)]
     Signal(#[from] SignalError),
+    #[error("cannot copy the files for the SD card: {0}")]
+    Card(#[source] std::io::Error),
     #[error("the firmware crashed before starting its audio: {0}")]
     CrashedEarly(String),
-    #[error("the firmware did not start its audio within 5 seconds")]
-    NoAudio,
 }
 
 /// A pin that the firmware has set up.
@@ -69,6 +71,8 @@ pub struct PinState {
 #[derive(Debug, Clone)]
 pub struct Rendered {
     pub format: AudioFormat,
+    /// Whether the firmware ever started its audio. If not, `output` is silent.
+    pub plays_audio: bool,
     pub input: Vec<Frame>,
     pub output: Vec<Frame>,
     pub faults: Vec<Fault>,
@@ -77,7 +81,7 @@ pub struct Rendered {
     pub main_loop_spins: bool,
     /// Pins that board and firmware use differently.
     pub pin_mismatches: Vec<PinMismatch>,
-    /// Lines the firmware printed.
+    /// Lines the firmware printed, and what the SD card has to say.
     pub printed: Vec<String>,
     /// MIDI the firmware sent, with times in seconds.
     pub midi: Vec<MidiMessage>,
@@ -91,6 +95,8 @@ pub struct Rendered {
     pub nets: Vec<(String, Option<f64>)>,
     /// The pins that the firmware used at the end.
     pub pins: Vec<PinState>,
+    /// The SD card as it was left, if there is one.
+    pub card: Option<CardCopy>,
     /// Time this computer spent in the audio callback, as a fraction of real
     /// time. Says nothing about the microcontroller.
     pub load: f64,
@@ -127,8 +133,27 @@ fn pin_states(board: &ValidatedBoard, io: &McuIo, panel: &Panel) -> Vec<PinState
 ///
 /// The callback's output is recorded without the latency of a real converter:
 /// an impulse passed straight through comes out at the same sample.
+///
+/// Firmware that only blinks an LED, say, has no audio to wait for. Its time starts
+/// at reset.
 pub fn render(dll: &Path, scenario: &Scenario) -> Result<Rendered, RenderError> {
+    if let Some(rendered) = run(dll, scenario, true)? {
+        return Ok(rendered);
+    }
+    let rendered = run(dll, scenario, false)?;
+    Ok(rendered.expect("it did not wait for audio"))
+}
+
+/// Returns nothing if there is no audio, but it should wait for that.
+fn run(
+    dll: &Path,
+    scenario: &Scenario,
+    wait_for_audio: bool,
+) -> Result<Option<Rendered>, RenderError> {
     let io = McuIo::new(scenario.board.board().profile().logic_volts());
+    let card = CardCopy::of(&scenario.folder.join(Project::CARD_FOLDER));
+    let card = card.map_err(RenderError::Card)?;
+    io.insert_card(card.folder());
     let mut bench = Workbench::new(scenario.board, io.clone());
     let panel = bench.panel().clone();
     for &(control, value) in scenario.controls {
@@ -141,14 +166,15 @@ pub fn render(dll: &Path, scenario: &Scenario) -> Result<Rendered, RenderError> 
     }
 
     let (main_loop, mut processor) = start(dll, &io, ClockMode::Lockstep)?;
-    if !main_loop.run_until_audio(STARTUP_LIMIT_US, || bench.step(STEP_US as f64)) {
-        let crash = main_loop.faults().pop();
-        return Err(match crash {
+    if !wait_for_audio {
+        main_loop.run_until(0);
+    } else if !main_loop.run_until_audio(STARTUP_LIMIT_US, || bench.step(STEP_US as f64)) {
+        return match main_loop.faults().pop() {
             Some(fault) if main_loop.state() == MainState::Crashed => {
-                RenderError::CrashedEarly(fault.first)
+                Err(RenderError::CrashedEarly(fault.first))
             }
-            _ => RenderError::NoAudio,
-        });
+            _ => Ok(None),
+        };
     }
 
     let format = processor.format();
@@ -201,22 +227,21 @@ pub fn render(dll: &Path, scenario: &Scenario) -> Result<Rendered, RenderError> 
     }
     output.truncate(count);
 
-    let log = io.log_since(0).into_iter();
-    let printed = log.filter(|l| l.source == LogSource::Firmware);
     let midi = std::iter::from_fn(|| io.receive_midi()).map(|chunk| MidiMessage {
         at: (chunk.time_us as f64 - started_us as f64) * 1e-6,
         port: chunk.port,
         bytes: chunk.bytes().to_vec(),
     });
-    Ok(Rendered {
+    let mut rendered = Rendered {
         format,
+        plays_audio: format.running || processor.format().running,
         input,
         output,
         faults: main_loop.faults(),
         main_state: main_loop.state(),
         main_loop_spins,
         pin_mismatches: compare_pins(scenario.board.board(), &io),
-        printed: printed.map(|l| l.text).collect(),
+        printed: Vec::new(),
         midi: midi.collect(),
         leds,
         displays: panel
@@ -232,10 +257,18 @@ pub fn render(dll: &Path, scenario: &Scenario) -> Result<Rendered, RenderError> 
             .map(|(index, net)| (net.name.clone(), panel.net_volts(index)))
             .collect(),
         pins: pin_states(scenario.board, &io, &panel),
+        card: None,
         load: if scenario.seconds > 0.0 {
             busy.as_secs_f64() / scenario.seconds
         } else {
             0.0
         },
-    })
+    };
+    // Switching off decides what is left of files that are still open.
+    main_loop.stop();
+    let log = io.log_since(0).into_iter();
+    let printed = log.filter(|l| l.source == LogSource::Firmware);
+    rendered.printed = printed.map(|l| l.text).collect();
+    rendered.card = card.folder().is_dir().then_some(card);
+    Ok(Some(rendered))
 }

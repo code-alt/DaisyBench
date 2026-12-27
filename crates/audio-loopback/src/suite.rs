@@ -172,11 +172,14 @@ pub struct Check {
 }
 
 impl Check {
+    fn is_about_sound(&self) -> bool {
+        !matches!(self.measure, Measure::LedMa | Measure::LitPixels)
+    }
+
     fn problem(&self) -> Option<&'static str> {
-        let needs_name = matches!(self.measure, Measure::LedMa | Measure::LitPixels);
         if self.min.is_none() && self.max.is_none() {
             Some("a check needs \"min\" or \"max\"")
-        } else if needs_name && self.name.is_none() {
+        } else if !self.is_about_sound() && self.name.is_none() {
             Some("this measure needs the \"name\" of a part")
         } else if self.measure == Measure::ToneDb && self.hz.is_none() {
             Some("tone_db needs \"hz\"")
@@ -252,6 +255,9 @@ impl Check {
         Some(text)
     }
 }
+
+/// What to say about firmware that never calls `StartAudio`.
+pub const NO_AUDIO: &str = "the firmware did not start its audio";
 
 /// How a test went.
 #[derive(Debug)]
@@ -475,6 +481,9 @@ impl TestCase {
         let allowed = |allowance| self.allow.contains(&allowance);
         let mut failures = Vec::new();
 
+        if !run.plays_audio && self.checks.iter().any(Check::is_about_sound) {
+            failures.push(NO_AUDIO.to_owned());
+        }
         let found = defects(run.output.as_flattened());
         let kinds = [
             (found.nans, "NaN", false),

@@ -50,6 +50,7 @@ pub struct Swap {
 impl Session {
     /// The engine starts out silent and goes to the audio thread.
     pub fn new(io: Arc<McuIo>, toolchain: Toolchain, project: Project) -> (Self, AudioEngine) {
+        io.insert_card(project.card_folder());
         let (control, engine) = engine();
         let session = Self {
             io,

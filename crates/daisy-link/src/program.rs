@@ -2,7 +2,8 @@
 //!
 //! The project's own Makefile decides what is built and how, so that `make` on the
 //! command line gives the same program. Only the places of libDaisy and DaisySP are
-//! replaced. Projects without a Makefile get one that nobody sees.
+//! replaced, and the optional parts of them that the code needs are switched on.
+//! Projects without a Makefile get one that nobody sees.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -11,7 +12,7 @@ use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use mcu_runtime::{Diagnostic, DiagnosticLevel, Project};
+use mcu_runtime::{Diagnostic, DiagnosticLevel, Extras, Project};
 
 use crate::kit::{Kit, plain, temporary};
 
@@ -181,12 +182,32 @@ impl Plan<'_> {
         text
     }
 
+    /// Switches for the Makefile of libDaisy, which it reads before `extra`.
+    fn options(&self) -> Vec<&'static str> {
+        let extras = Extras::of(self.project);
+        let mut options = Vec::new();
+        if extras.lgpl {
+            options.push("USE_DAISYSP_LGPL=1");
+        }
+        // Older projects list the files of FatFs themselves.
+        let has_fatfs = |text: String| {
+            let mut lines = text.lines().map(|line| line.split('#').next());
+            lines.any(|line| line.is_some_and(|l| l.contains("FATFS")))
+        };
+        if extras.fatfs && !self.project.makefile().is_some_and(has_fatfs) {
+            options.push("USE_FATFS=1");
+        }
+        options
+    }
+
     fn make(&self) -> Result<Program, Failure> {
         let extra = self.extra();
+        let options = self.options();
         let mut hasher = DefaultHasher::new();
         (&extra, &self.work).hash(&mut hasher);
         let extra_file = self.temporary.join(format!("{:016x}.mk", hasher.finish()));
         write_if_different(&extra_file, &extra)?;
+        options.hash(&mut hasher);
 
         // Everything is built again when something changes that make does not know of.
         let stamp = format!("{} {:016x}", self.kit.version(), hasher.finish());
@@ -229,6 +250,7 @@ impl Plan<'_> {
             .args(["-f", "Makefile", "-f", &slashes(&extra_file)])
             .arg(format!("LIBDAISY_DIR={}", slashes(&kit.join("libDaisy"))))
             .arg(format!("DAISYSP_DIR={}", slashes(&kit.join("DaisySP"))))
+            .args(options)
             .env("PATH", path)
             .env("TMP", &self.temporary)
             .env("TEMP", &self.temporary)

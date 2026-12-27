@@ -31,11 +31,11 @@ schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sim-devices.workspace = true
+tempfile.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
 find-msvc-tools.workspace = true
-tempfile.workspace = true
 
 [lints]
 workspace = true

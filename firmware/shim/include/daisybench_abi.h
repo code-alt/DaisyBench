@@ -12,7 +12,7 @@
 extern "C" {
 #endif
 
-#define DB_ABI_VERSION 2u
+#define DB_ABI_VERSION 3u
 
 /* Largest block libDaisy allows, in frames. */
 #define DB_MAX_BLOCK_SIZE 256u
@@ -35,7 +35,8 @@ typedef enum db_pin_mode {
     DB_PIN_SPI_MISO,
     DB_PIN_SPI_CS,
     DB_PIN_UART_TX,
-    DB_PIN_UART_RX
+    DB_PIN_UART_RX,
+    DB_PIN_SD_CARD
 } db_pin_mode;
 
 typedef enum db_pull { DB_PULL_NONE = 0, DB_PULL_UP, DB_PULL_DOWN } db_pull;
@@ -87,6 +88,10 @@ typedef struct db_host_api {
     /* RT. Returns the number of bytes copied. */
     uint32_t (*midi_read)(void* context, uint8_t port, uint8_t* data, uint32_t capacity);
     void (*midi_write)(void* context, uint8_t port, const uint8_t* data, uint32_t size);
+
+    /* Gives the folder that serves as the SD card, in UTF-8. Returns the number of
+     * bytes, or 0 if there is no card. */
+    uint32_t (*sd_card)(void* context, char* path, uint32_t capacity);
 
     void (*log)(void* context, const char* text, uint32_t size);
     /* RT. `text` is null-terminated. */

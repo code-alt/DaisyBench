@@ -1,0 +1,529 @@
+path <0:/>
+open without mounting: 12
+no such drive: 11
+bad drive: 11
+mount: 0
+other drive: 12
+at first: 0 <0:/>
+make <a.txt>: 0 0 0, 10 bytes
+make </b.txt>: 0 0 0, 1000 bytes
+make <0:/c with spaces.txt>: 0 0 0, 5 bytes
+make <0:d>: 0 0 0, 0 bytes
+mkdir: 0
+mkdir again: 8
+mkdir on a file: 8
+mkdir in a missing one: 5
+mkdir with separator: 5
+mkdir on the root: 8
+make <Folder/inside.bin>: 0 0 0, 3000 bytes
+make <Folder\other.bin>: 0 0 0, 20 bytes
+make <missing/file>: 5 9 9, 0 bytes
+stat <>: 6
+stat </>: 6
+stat <0:>: 6
+stat <0:/>: 6
+stat <a.txt>: <a.txt> 10 bytes
+stat <A.TXT>: <a.txt> 10 bytes
+stat </a.txt>: <a.txt> 10 bytes
+stat <//a.txt>: <a.txt> 10 bytes
+stat <0:a.txt>: <a.txt> 10 bytes
+stat <a.txt/>: 5
+stat <a.txt/b>: 5
+stat <a.txt.>: <a.txt> 10 bytes
+stat <a.txt >: <a.txt> 10 bytes
+stat < a.txt>: 4
+stat <.>: 6
+stat <..>: 6
+stat <./a.txt>: <a.txt> 10 bytes
+stat <../a.txt>: <a.txt> 10 bytes
+stat <...>: 6
+stat <Folder>: <Folder> 0 bytes, folder
+stat <Folder/>: 6
+stat <Folder/.>: <.> 0 bytes, folder
+stat <Folder/..>: <..> 0 bytes, folder
+stat <Folder/../a.txt>: <a.txt> 10 bytes
+stat <Folder/./INSIDE.BIN>: <inside.bin> 3000 bytes
+stat <Folder//inside.bin>: <inside.bin> 3000 bytes
+stat <Folder/missing>: 4
+stat <missing>: 4
+stat <missing/a.txt>: 5
+stat <a*.txt>: 6
+stat <a?.txt>: 6
+stat <a:b>: 11
+stat <a|b>: 6
+stat <"a">: 6
+stat <<a>>: 6
+stat <a>: 6
+stat <a.txt
+b>: <a.txt> 10 bytes
+stat <con>: 4
+stat <3:/a.txt>: 11
+stat <10:/a.txt>: 11
+stat <:/a.txt>: 11
+list <>: 0
+  a.txt 10
+  b.txt 1000
+  c with spaces.txt 5
+  d 0
+  Folder/ 0
+closed: 0
+list </>: 0
+  a.txt 10
+  b.txt 1000
+  c with spaces.txt 5
+  d 0
+  Folder/ 0
+closed: 0
+list <Folder>: 0
+  inside.bin 3000
+  other.bin 20
+closed: 0
+list <Folder/>: 6
+closed: 9
+list <a.txt>: 5
+closed: 9
+list <missing>: 5
+closed: 9
+list <missing/x>: 5
+closed: 9
+long name: 0
+close: 0
+unlink: 0
+too long: 6
+chdir: 0
+inside: 0 <0:/Folder>
+stat <inside.bin>: <inside.bin> 3000 bytes
+stat <a.txt>: 4
+stat </a.txt>: <a.txt> 10 bytes
+stat <0:a.txt>: 4
+stat <0:inside.bin>: <inside.bin> 3000 bytes
+stat <../a.txt>: <a.txt> 10 bytes
+stat <.>: <.> 0 bytes, folder
+stat <..>: <..> 0 bytes, folder
+list <>: 0
+  inside.bin 3000
+  other.bin 20
+closed: 0
+list <.>: 0
+  inside.bin 3000
+  other.bin 20
+closed: 0
+mkdir: 0
+chdir: 0
+deeper: 0 <0:/Folder/deep>
+stat <../../a.txt>: <a.txt> 10 bytes
+stat <../../../a.txt>: <a.txt> 10 bytes
+mkdir on a dot: 8
+open a dot: 4
+open two dots: 7
+unlink the current folder: 7
+unlink a dot: 6
+too small: 17
+chdir up: 0
+unlink an empty folder: 0
+chdir to a file: 5
+chdir to a missing one: 5
+chdir above the root: 0
+at the root: 0 <0:/>
+chdrive: 0
+chdrive to a missing one: 11
+unlink a full folder: 7
+unlink a missing file: 4
+unlink in a missing folder: 5
+unlink the root: 6
+rename: 0
+rename to another spelling: 0
+rename onto another: 8
+rename a missing one: 4
+rename to a missing folder: 5
+move: 0
+move back with a drive: 0
+rename to a bad name: 6
+rename the root: 6
+rename a folder: 0
+stat <Renamed/inside.bin>: <inside.bin> 3000 bytes
+rename it back: 0
+list </>: 0
+  a.txt 10
+  b.txt 1000
+  c with spaces.txt 5
+  d 0
+  Folder/ 0
+closed: 0
+make <mode.bin>: 0 0 0, 700 bytes
+open for nothing <mode.bin>
+  opened: 0, at 0 of 700, eof 0, error 0
+  read: 7, at 0 of 700, eof 0, error 0
+  bytes: 0
+  write: 7, at 0 of 700, eof 0, error 0
+  bytes: 0
+  truncate: 7, at 0 of 700, eof 0, error 0
+  sync: 0, at 0 of 700, eof 0, error 0
+  close: 0
+stat <mode.bin>: <mode.bin> 700 bytes
+make <mode.bin>: 0 0 0, 700 bytes
+open for nothing <new.bin>
+  no: 4
+  close: 9
+make <mode.bin>: 0 0 0, 700 bytes
+open for nothing <Folder>
+  no: 4
+  close: 9
+make <mode.bin>: 0 0 0, 700 bytes
+open for nothing <missing/x>
+  no: 5
+  close: 9
+make <mode.bin>: 0 0 0, 700 bytes
+open for nothing </>
+  no: 6
+  close: 9
+make <mode.bin>: 0 0 0, 700 bytes
+open for read <mode.bin>
+  opened: 0, at 0 of 700, eof 0, error 0
+  read: 0, at 3 of 700, eof 0, error 0
+  bytes: 3
+  write: 7, at 3 of 700, eof 0, error 0
+  bytes: 0
+  truncate: 7, at 3 of 700, eof 0, error 0
+  sync: 0, at 3 of 700, eof 0, error 0
+  close: 0
+stat <mode.bin>: <mode.bin> 700 bytes
+make <mode.bin>: 0 0 0, 700 bytes
+open for read <new.bin>
+  no: 4
+  close: 9
+make <mode.bin>: 0 0 0, 700 bytes
+open for read <Folder>
+  no: 4
+  close: 9
+make <mode.bin>: 0 0 0, 700 bytes
+open for read <missing/x>
+  no: 5
+  close: 9
+make <mode.bin>: 0 0 0, 700 bytes
+open for read </>
+  no: 6
+  close: 9
+make <mode.bin>: 0 0 0, 700 bytes
+open for write <mode.bin>
+  opened: 0, at 0 of 700, eof 0, error 0
+  read: 7, at 0 of 700, eof 0, error 0
+  bytes: 0
+  write: 0, at 3 of 700, eof 0, error 0
+  bytes: 3
+  truncate: 0, at 3 of 3, eof 1, error 0
+  sync: 0, at 3 of 3, eof 1, error 0
+  close: 0
+stat <mode.bin>: <mode.bin> 3 bytes
+make <mode.bin>: 0 0 0, 700 bytes
+open for write <new.bin>
+  no: 4
+  close: 9
+make <mode.bin>: 0 0 0, 700 bytes
+open for write <Folder>
+  no: 4
+  close: 9
+make <mode.bin>: 0 0 0, 700 bytes
+open for write <missing/x>
+  no: 5
+  close: 9
+make <mode.bin>: 0 0 0, 700 bytes
+open for write </>
+  no: 6
+  close: 9
+make <mode.bin>: 0 0 0, 700 bytes
+open for read, write <mode.bin>
+  opened: 0, at 0 of 700, eof 0, error 0
+  read: 0, at 3 of 700, eof 0, error 0
+  bytes: 3
+  write: 0, at 6 of 700, eof 0, error 0
+  bytes: 3
+  truncate: 0, at 6 of 6, eof 1, error 0
+  sync: 0, at 6 of 6, eof 1, error 0
+  close: 0
+stat <mode.bin>: <mode.bin> 6 bytes
+make <mode.bin>: 0 0 0, 700 bytes
+open for read, write <new.bin>
+  no: 4
+  close: 9
+make <mode.bin>: 0 0 0, 700 bytes
+open for read, write <Folder>
+  no: 4
+  close: 9
+make <mode.bin>: 0 0 0, 700 bytes
+open for read, write <missing/x>
+  no: 5
+  close: 9
+make <mode.bin>: 0 0 0, 700 bytes
+open for read, write </>
+  no: 6
+  close: 9
+make <mode.bin>: 0 0 0, 700 bytes
+open for new <mode.bin>
+  no: 8
+  close: 9
+make <mode.bin>: 0 0 0, 700 bytes
+open for new <new.bin>
+  opened: 0, at 0 of 0, eof 1, error 0
+  read: 7, at 0 of 0, eof 1, error 0
+  bytes: 0
+  write: 0, at 3 of 3, eof 1, error 0
+  bytes: 3
+  truncate: 0, at 3 of 3, eof 1, error 0
+  sync: 0, at 3 of 3, eof 1, error 0
+  close: 0
+stat <new.bin>: <new.bin> 3 bytes
+make <mode.bin>: 0 0 0, 700 bytes
+open for new <Folder>
+  no: 7
+  close: 9
+make <mode.bin>: 0 0 0, 700 bytes
+open for new <missing/x>
+  no: 5
+  close: 9
+make <mode.bin>: 0 0 0, 700 bytes
+open for new </>
+  no: 6
+  close: 9
+make <mode.bin>: 0 0 0, 700 bytes
+open for always new <mode.bin>
+  opened: 0, at 0 of 0, eof 1, error 0
+  read: 7, at 0 of 0, eof 1, error 0
+  bytes: 0
+  write: 0, at 3 of 3, eof 1, error 0
+  bytes: 3
+  truncate: 0, at 3 of 3, eof 1, error 0
+  sync: 0, at 3 of 3, eof 1, error 0
+  close: 0
+stat <mode.bin>: <mode.bin> 3 bytes
+make <mode.bin>: 0 0 0, 700 bytes
+open for always new <new.bin>
+  opened: 0, at 0 of 0, eof 1, error 0
+  read: 7, at 0 of 0, eof 1, error 0
+  bytes: 0
+  write: 0, at 3 of 3, eof 1, error 0
+  bytes: 3
+  truncate: 0, at 3 of 3, eof 1, error 0
+  sync: 0, at 3 of 3, eof 1, error 0
+  close: 0
+stat <new.bin>: <new.bin> 3 bytes
+make <mode.bin>: 0 0 0, 700 bytes
+open for always new <Folder>
+  no: 7
+  close: 9
+make <mode.bin>: 0 0 0, 700 bytes
+open for always new <missing/x>
+  no: 5
+  close: 9
+make <mode.bin>: 0 0 0, 700 bytes
+open for always new </>
+  no: 6
+  close: 9
+make <mode.bin>: 0 0 0, 700 bytes
+open for always new, unwritable <mode.bin>
+  opened: 0, at 0 of 0, eof 1, error 0
+  read: 7, at 0 of 0, eof 1, error 0
+  bytes: 0
+  write: 7, at 0 of 0, eof 1, error 0
+  bytes: 0
+  truncate: 7, at 0 of 0, eof 1, error 0
+  sync: 0, at 0 of 0, eof 1, error 0
+  close: 0
+stat <mode.bin>: <mode.bin> 0 bytes
+make <mode.bin>: 0 0 0, 700 bytes
+open for always new, unwritable <new.bin>
+  opened: 0, at 0 of 0, eof 1, error 0
+  read: 7, at 0 of 0, eof 1, error 0
+  bytes: 0
+  write: 7, at 0 of 0, eof 1, error 0
+  bytes: 0
+  truncate: 7, at 0 of 0, eof 1, error 0
+  sync: 0, at 0 of 0, eof 1, error 0
+  close: 0
+stat <new.bin>: <new.bin> 0 bytes
+make <mode.bin>: 0 0 0, 700 bytes
+open for always new, unwritable <Folder>
+  no: 7
+  close: 9
+make <mode.bin>: 0 0 0, 700 bytes
+open for always new, unwritable <missing/x>
+  no: 5
+  close: 9
+make <mode.bin>: 0 0 0, 700 bytes
+open for always new, unwritable </>
+  no: 6
+  close: 9
+make <mode.bin>: 0 0 0, 700 bytes
+open for always <mode.bin>
+  opened: 0, at 0 of 700, eof 0, error 0
+  read: 7, at 0 of 700, eof 0, error 0
+  bytes: 0
+  write: 0, at 3 of 700, eof 0, error 0
+  bytes: 3
+  truncate: 0, at 3 of 3, eof 1, error 0
+  sync: 0, at 3 of 3, eof 1, error 0
+  close: 0
+stat <mode.bin>: <mode.bin> 3 bytes
+make <mode.bin>: 0 0 0, 700 bytes
+open for always <new.bin>
+  opened: 0, at 0 of 0, eof 1, error 0
+  read: 7, at 0 of 0, eof 1, error 0
+  bytes: 0
+  write: 0, at 3 of 3, eof 1, error 0
+  bytes: 3
+  truncate: 0, at 3 of 3, eof 1, error 0
+  sync: 0, at 3 of 3, eof 1, error 0
+  close: 0
+stat <new.bin>: <new.bin> 3 bytes
+make <mode.bin>: 0 0 0, 700 bytes
+open for always <Folder>
+  no: 7
+  close: 9
+make <mode.bin>: 0 0 0, 700 bytes
+open for always <missing/x>
+  no: 5
+  close: 9
+make <mode.bin>: 0 0 0, 700 bytes
+open for always </>
+  no: 6
+  close: 9
+make <mode.bin>: 0 0 0, 700 bytes
+open for append <mode.bin>
+  opened: 0, at 700 of 700, eof 1, error 0
+  read: 7, at 700 of 700, eof 1, error 0
+  bytes: 0
+  write: 0, at 703 of 703, eof 1, error 0
+  bytes: 3
+  truncate: 0, at 703 of 703, eof 1, error 0
+  sync: 0, at 703 of 703, eof 1, error 0
+  close: 0
+stat <mode.bin>: <mode.bin> 703 bytes
+make <mode.bin>: 0 0 0, 700 bytes
+open for append <new.bin>
+  opened: 0, at 0 of 0, eof 1, error 0
+  read: 7, at 0 of 0, eof 1, error 0
+  bytes: 0
+  write: 0, at 3 of 3, eof 1, error 0
+  bytes: 3
+  truncate: 0, at 3 of 3, eof 1, error 0
+  sync: 0, at 3 of 3, eof 1, error 0
+  close: 0
+stat <new.bin>: <new.bin> 3 bytes
+make <mode.bin>: 0 0 0, 700 bytes
+open for append <Folder>
+  no: 7
+  close: 9
+make <mode.bin>: 0 0 0, 700 bytes
+open for append <missing/x>
+  no: 5
+  close: 9
+make <mode.bin>: 0 0 0, 700 bytes
+open for append </>
+  no: 6
+  close: 9
+make <mode.bin>: 0 0 0, 700 bytes
+open for at the end <mode.bin>
+  opened: 0, at 700 of 700, eof 1, error 0
+  read: 0, at 700 of 700, eof 1, error 0
+  bytes: 0
+  write: 7, at 700 of 700, eof 1, error 0
+  bytes: 0
+  truncate: 7, at 700 of 700, eof 1, error 0
+  sync: 0, at 700 of 700, eof 1, error 0
+  close: 0
+stat <mode.bin>: <mode.bin> 700 bytes
+make <mode.bin>: 0 0 0, 700 bytes
+open for at the end <new.bin>
+  no: 4
+  close: 9
+make <mode.bin>: 0 0 0, 700 bytes
+open for at the end <Folder>
+  no: 4
+  close: 9
+make <mode.bin>: 0 0 0, 700 bytes
+open for at the end <missing/x>
+  no: 5
+  close: 9
+make <mode.bin>: 0 0 0, 700 bytes
+open for at the end </>
+  no: 6
+  close: 9
+make <move.bin>: 0 0 0, 1500 bytes
+read all: 0, at 1500 of 1500, eof 1, error 0
+bytes: 1500
+read at the end: 0, at 1500 of 1500, eof 1, error 0
+bytes: 0
+seek: 0, at 513 of 1500, eof 0, error 0
+there: 1 2
+seek past the end: 0, at 1500 of 1500, eof 1, error 0
+rewind: 0, at 0 of 1500, eof 0, error 0
+write while reading: 7, at 0 of 1500, eof 0, error 0
+truncate while reading: 7, at 0 of 1500, eof 0, error 0
+seek past the end: 0, at 2000 of 2000, eof 1, error 0
+write there: 0, at 2003 of 2003, eof 1, error 0
+seek back: 0, at 1498 of 2003, eof 0, error 0
+there: 218 219
+overwrite: 0, at 100 of 2003, eof 0, error 0
+mixed: 99 over 104
+truncate: 0, at 105 of 105, eof 1, error 0
+rewind and truncate: 0, at 0 of 0, eof 1, error 0
+stat <move.bin>: <move.bin> 0 bytes
+make <move.bin>: 0 0 0, 3000 bytes
+link map: 0, at 0 of 3000, eof 0, error 0
+map: 4 entries, 1 clusters, end 0
+fast seek: 0, at 2999 of 3000, eof 0, error 0
+last: 1, 183
+small map: 17, at 3000 of 3000, eof 1, error 0
+needed: 4
+make <move.bin>: 0 0 0, 0 bytes
+link map of nothing: 0, at 0 of 0, eof 1, error 0
+map: 2 entries, end 0
+putc: 1
+putc newline: 2
+puts: 12
+puts nothing: 0
+printf: 33
+printf hex: 28
+printf text: 27
+printf others: 26
+printf nothing: 0
+written: 0, at 129 of 129, eof 1, error 0
+2 <A$>
+4 <two$>
+6 <lines$>
+32 <12   -34|56   |00-78|4000000000$>
+27 <beef BEEF 1234ABCD 1010 10$>
+26 <one|     two|three   |c|%$>
+25 <f|-5|     pad|7       |i$>
+gets a little: 1
+<A>
+gets the rest: 1
+<tw>
+putc when closed: -1
+putc while reading: -1
+make <one.bin>: 0 0 0, 100 bytes
+read when closed: 9
+bytes: 0
+write when closed: 9
+seek when closed: 9
+sync when closed: 9
+close when closed: 9
+two readers: 0 50
+open again: 0
+starts over: 0, at 1 of 100, eof 0, error 0
+remount: 0
+old file: 9
+old folder: 9
+a new one mounts: 0
+close: 0
+first a.txt
+second b.txt
+rewind: 0
+first a.txt
+close: 0
+close again: 9
+unmount: 0
+open: 12
+mount: 0
+stat <a.txt>: <a.txt> 10 bytes
+done

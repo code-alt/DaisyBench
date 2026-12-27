@@ -7,6 +7,17 @@ Write C++ for the Daisy Seed, try it on a virtual breadboard, and send it to the
 
 There is nothing else to install: the compilers, libDaisy and DaisySP are included. Windows may warn about the program because it is not signed; choose More info > Run anyway.
 
+New in 0.1.3:
+
+- Reverb (`ReverbSc`), `MoogLadder`, `Compressor` and DaisySP's other LGPL effects work in the simulation, and on the Daisy without a change to the Makefile.
+- SD cards: the folder `sdcard` in your project is the card. Your program can read, write, play and record files there, and the same code works with a real card.
+- `daisybench-test inspect` lists the files that the program left on the card.
+- Programs without audio, such as Blink, can be tested, too.
+- All but three of Electrosmith's examples for the Seed now run without changes. Things like a `Metro` called `clock` and `random()` used to stop some of them.
+- Programs that use source files of ARM's CMSIS-DSP can be built for the Daisy. In the simulation, `arm_math.h` is still missing.
+- `rand()` gives the numbers it gives on the Daisy. DaisySP's `Drip` and `Jitter` sounded wrong without that.
+- Writing past the end of memory from `new` or `malloc` no longer closes DaisyBench.
+
 New in 0.1.2:
 
 - Open files stay in one row of tabs that scrolls sideways, with a list of all files when they do not fit. Right-click a tab to close several.

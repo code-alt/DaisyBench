@@ -2,7 +2,7 @@
 
 - `expression_delay/`: demo firmware, for the board in `boards/expression_delay.json`.
 - `shim/`: the desktop version of libDaisy's hardware layer.
-- `third_party/`: hardware-independent parts of libDaisy and DaisySP (MIT).
+- `third_party/`: hardware-independent parts of libDaisy and DaisySP, with their licenses.
 
 ## Writing firmware
 
@@ -28,6 +28,47 @@ daisybench-test firmware\expression_delay
 
 The programs are next to `daisybench.exe`, or in `target\release` after `cargo build
 --release`. The macro `DAISYBENCH` is defined in the simulation only.
+
+### Reverb and more filters
+
+`ReverbSc`, `MoogLadder`, `Compressor`, `Tone` and others are in a separate part of
+DaisySP, which is under the LGPL. Just use them, here and on the Daisy: DaisyBench
+notices, and adds that part. If your project has a class of its own with one of these
+names, that one is used. `USE_DAISYSP_LGPL = 0` in the project's `Makefile` keeps all of
+them out. Read the license before you sell something with one of them in it.
+
+### SD card
+
+The folder `sdcard` in your project is the SD card. DaisyBench makes it when the firmware
+first looks for a card, or make it yourself and put sounds in it. For a real Daisy, copy
+what is in it to a card that is formatted as FAT32.
+
+```cpp
+#include "daisy_seed.h"
+#include "fatfs.h"
+
+daisy::SdmmcHandler   sd;
+daisy::FatFSInterface fsi;
+
+// In main, after hw.Init():
+daisy::SdmmcHandler::Config config;
+config.Defaults();
+sd.Init(config);
+fsi.Init(daisy::FatFSInterface::Config::MEDIA_SD);
+f_mount(&fsi.GetSDFileSystem(), "/", 1);
+```
+
+- `f_open`, `f_read` and the others give the results that they give on the Daisy, also for
+  mistakes. `WavPlayer`, `WavWriter`, `FileTable` and `WaveTableLoader` are the real ones.
+- Read and write in the main loop. In the audio callback this is reported as a mistake.
+- Call `f_close` or `f_sync` when you have written something. What was not saved when the
+  firmware stops is lost, as when a Daisy is switched off, and the log says so.
+- The card is wired to D1 to D6, or with `BusWidth::BITS_1` to D4 to D6. Leave these pins
+  free on the board; the card itself is not a part on it.
+- Tests and `daisybench-test inspect` work on a copy, so they always start with the same
+  files.
+- `f_mkfs` does nothing, so that no program can erase the folder. Files that a Daisy
+  writes have no date.
 
 ## On real hardware
 
@@ -70,13 +111,25 @@ display drivers are the real ones. What they talk to is simulated:
 | I2C, SPI | Whole transfers, which take as long as on the wire. DMA finishes at once |
 | USB and serial MIDI | Connected to the workbench; other USB and serial traffic goes to the log |
 | Timers | Callbacks run before each audio block, or each millisecond without audio |
+| SD card | The folder `sdcard`. Transfers take as long as on a good card; one that is slow now and then is not simulated |
 | QSPI flash | In memory: writing can only clear bits, and contents are lost on reload |
+| `rand()` | The same numbers as on the Daisy, from 0 to 2147483647 |
 | SDRAM | Filled with noise by `hw.Init()`, as nothing clears it on hardware |
 
 Not simulated: ADC multiplexers (every input reads the pin itself), a second
-codec, SD cards, WAV player, USB host, disabling interrupts, and CPU speed. A
-desktop computer is much faster than the STM32H7, so firmware that runs here may
-still be too slow there.
+codec, USB host (`hid/usb_host.h` is missing), ARM's CMSIS-DSP (`arm_math.h`), disabling
+interrupts, instructions in `asm` (they are skipped, except that `bkpt` stops the
+firmware), fixed addresses such as 0xC0000000 for the SDRAM, and CPU speed. A desktop
+computer is much faster than the STM32H7, so firmware that runs here may still be too slow
+there.
+
+Firmware does not need to have audio: programs that only blink an LED or draw on a display
+run as well.
+
+[Electrosmith's examples](https://github.com/electro-smith/DaisyExamples) for the Seed run
+as they are, with three exceptions: `Ram` and `HWTest` write to a fixed address, and
+`WavPlayer` is for a Daisy Pod. Some play louder than full scale, which tests report as
+clipping, and those with knobs or buttons need these on the board.
 
 The callback runs on another thread than `main`, not in an interrupt that pauses
 it. Share data with `std::atomic`, which is right for hardware as well.

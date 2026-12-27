@@ -142,6 +142,7 @@ Invoke-Native "make DaisySP-LGPL" { make -C "$daisySPFrom\DaisySP-LGPL" "-j$jobs
 
 $to = "$Output\libDaisy"
 foreach ($folder in "src", "core", "Drivers\CMSIS_5\CMSIS\Core\Include", "Drivers\CMSIS-DSP\Include",
+    "Drivers\CMSIS-DSP\PrivateInclude", "Drivers\CMSIS-DSP\Source",
     "Drivers\CMSIS-Device\ST\STM32H7xx\Include", "Drivers\STM32H7xx_HAL_Driver\Inc", "Middlewares\ST", "Middlewares\Patched",
     "Middlewares\Third_Party\FatFs\src") {
     Copy-Tree "$libDaisyFrom\$folder" "$to\$folder" "*.h", "*.hpp", "*.c", "*.cpp", "*.lds", "*.bin", "Makefile"
@@ -179,8 +180,8 @@ DaisyBench uses these when it builds a project for a Daisy.
 | ``libDaisy`` | libDaisy, built | $($libDaisy.Url)/tree/$($libDaisy.Commit) |
 | ``DaisySP`` | DaisySP, built | $($daisySP.Url)/tree/$($daisySP.Commit) |
 
-The licenses are in the folders. DaisySP-LGPL is only used by projects that ask for it
-with ``USE_DAISYSP_LGPL = 1`` in their Makefile.
+The licenses are in the folders. DaisySP-LGPL is only used by projects whose code has one
+of its effects in it, or that have ``USE_DAISYSP_LGPL = 1`` in their Makefile.
 "@
 Set-Content "$Output\version.txt" -Encoding ascii "$($gcc.Name) $($make.Name) libDaisy-$($libDaisy.Commit) DaisySP-$($daisySP.Commit)"
 

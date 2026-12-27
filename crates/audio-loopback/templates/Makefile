@@ -14,6 +14,13 @@ CPP_SOURCES = $(wildcard *.cpp */*.cpp)
 # is a button for it in DaisyBench.
 #APP_TYPE = BOOT_SRAM
 
+# DaisyBench adds these when the code needs them. For make without DaisyBench, remove the
+# first # of the line.
+# Effects and filters that are under the LGPL, such as ReverbSc and MoogLadder:
+#USE_DAISYSP_LGPL = 1
+# Files on an SD card:
+#USE_FATFS = 1
+
 # The headers of the chip's maker use volatile in ways that C++20 warns about.
 CPP_STANDARD = -std=gnu++20 -Wno-volatile
 

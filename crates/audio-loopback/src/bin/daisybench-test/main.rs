@@ -7,8 +7,8 @@ use std::process::ExitCode;
 
 use audio_loopback::analysis::{decibels, peak, rms};
 use audio_loopback::{
-    NewProject, Outcome, Rendered, Signal, Starter, Suite, TestCase, load_board, read_wav,
-    write_wav,
+    NO_AUDIO, NewProject, Outcome, Rendered, Signal, Starter, Suite, TestCase, load_board,
+    read_wav, write_wav,
 };
 use mcu_runtime::{BuildError, Diagnostic, DiagnosticLevel, Project, ProjectConfig, Toolchain};
 use serde_json::{Value, json};
@@ -21,7 +21,8 @@ Usage:
   daisybench-test <project> [options]              run the project's tests
   daisybench-test inspect <project> [options]      run once and show what happened:
                                                    levels, displays, LEDs, voltages,
-                                                   pins, printed text and MIDI
+                                                   pins, printed text, MIDI and files
+                                                   on the SD card
   daisybench-test render <project> --in <wav> --out <wav> [options]
                                                    process a file
   daisybench-test new <folder> [options]           start a project
@@ -56,7 +57,8 @@ For inspect:
                           the same for the serial port
   --test <text>           do what the first test whose name contains the text does,
                           and apply the other options on top
-  --save <folder>         write the output as output.wav and each display as a PNG
+  --save <folder>         write the output as output.wav, each display as a PNG and
+                          the SD card's files to sdcard-after
 
 For render:
   --set <control>=<value> as above
@@ -342,6 +344,10 @@ fn run_tests(options: &Options) -> Result<bool, AnyError> {
             "tests": outcomes.iter().map(report).collect::<Vec<_>>(),
         }));
     } else {
+        let mut runs = outcomes.iter().filter_map(|o| o.run.as_ref());
+        if runs.any(|run| !run.plays_audio) {
+            println!("Note: {NO_AUDIO}");
+        }
         println!("{} passed, {failed} failed", outcomes.len() - failed);
     }
     Ok(failed == 0)
@@ -367,6 +373,7 @@ fn report(outcome: &Outcome) -> Value {
     let describe = |run: &Rendered| {
         let samples = run.output.as_flattened();
         json!({
+            "plays_audio": run.plays_audio,
             "sample_rate": run.format.sample_rate,
             "block_size": run.format.block_size,
             "peak_db": finite(decibels(peak(samples))),

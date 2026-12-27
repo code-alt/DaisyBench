@@ -120,7 +120,8 @@ GitHub then tests it, builds the download and adds it to the releases.
 ## License
 
 [MIT](LICENSE). The parts of libDaisy and DaisySP in `firmware/third_party` are also
-under the MIT license, with their own copyright notices. Downloads include
+under the MIT license, with their own copyright notices, apart from some of DaisySP's
+effects, which are under the LGPL 2.1, and the header of FatFs. Downloads include
 [LLVM-MinGW](https://github.com/mstorsjo/llvm-mingw), with its licenses in `compiler`, and
 in `daisy` the GNU Arm Embedded Toolchain, xPack's build tools, libDaisy and DaisySP,
 with their licenses and where to get the source code of each.

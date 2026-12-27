@@ -31,7 +31,7 @@ those of the compiler.
 
 `inspect` runs the firmware once, without the window and without a sound, and
 prints levels, pitch, LED currents, voltages, pins, printed text, MIDI and what is
-on the displays:
+on the displays and the SD card:
 
 ```powershell
 cargo run --release -p audio-loopback --bin daisybench-test -- inspect firmware\expression_delay --set EXP1=1 --input sine:220 --seconds 2
@@ -42,6 +42,9 @@ cargo run --release -p audio-loopback --bin daisybench-test -- inspect firmware\
 # Notes for the firmware: seconds, then bytes in hexadecimal
 cargo run --release -p audio-loopback --bin daisybench-test -- inspect firmware\expression_delay --midi "0.1 b0 0b 7f"
 ```
+
+If the project has a folder `sdcard`, every run and every test starts with a copy of it.
+`--save` puts what the firmware has made of it into `sdcard-after`.
 
 Voltages are those at the end of the run. Nets that carry audio show their average,
 which is 0 V.
@@ -159,3 +162,6 @@ pins that the board and the firmware use differently. `"allow"` can list
 Six baseline tests that suit any firmware run first: silence, an impulse, sweeps
 with all knobs centred, down and up, and noise while every control moves. Turn
 them off with `"baseline": false`.
+
+Firmware without audio is run as well, and its time starts at reset. A test that measures
+sound then fails; the others can still look at LEDs, displays, text and MIDI.

@@ -14,6 +14,7 @@ use std::process::Command;
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering::Relaxed};
 use std::time::{Duration, Instant, SystemTime};
 
+use crate::extras::Extras;
 use crate::project::Project;
 
 const TARGET: &str = "x86_64-pc-windows-msvc";
@@ -238,7 +239,8 @@ impl Toolchain {
         };
         let mut flags = strings(user_flags);
         flags.extend(include_flags(include, &project.include_dirs()));
-        let defines = project.config().defines.iter();
+        let defines = project.config().defines.iter().map(String::as_str);
+        let defines = defines.chain(Extras::of(project).define(project));
         flags.extend(defines.map(|d| format!("{define}{d}")));
         let compiled = self.compile(&build.directory, &flags, &project.sources())?;
         build.warnings = compiled.diagnostics;
@@ -285,13 +287,14 @@ impl Toolchain {
         [self.firmware.join("shim/include")]
     }
 
-    fn external_include_dirs(&self) -> [PathBuf; 3] {
-        let third_party = self.firmware.join("third_party");
+    fn external_include_dirs(&self) -> [PathBuf; 4] {
         [
-            third_party.join("libDaisy/src"),
-            third_party.join("DaisySP/Source"),
-            third_party.join("DaisySP/Source/Utility"),
+            "libDaisy/src",
+            "DaisySP/Source",
+            "DaisySP/Source/Utility",
+            "DaisySP/DaisySP-LGPL/Source",
         ]
+        .map(|folder| self.firmware.join("third_party").join(folder))
     }
 
     /// Path of the static library with the shim, libDaisy and DaisySP.

@@ -1,5 +1,6 @@
 //! A folder of firmware source code.
 
+use std::ffi::OsStr;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -57,6 +58,8 @@ pub struct Project {
 
 impl Project {
     pub const CONFIG_FILE: &str = "daisybench.json";
+    /// The folder that serves as the SD card.
+    pub const CARD_FOLDER: &str = "sdcard";
 
     pub fn open(path: impl AsRef<Path>) -> Result<Self, ProjectError> {
         let path = path.as_ref();
@@ -112,6 +115,20 @@ impl Project {
         Some(self.directory().join(board))
     }
 
+    /// The project's Makefile, if it has one.
+    pub fn makefile(&self) -> Option<String> {
+        if self.path.is_file() {
+            return None;
+        }
+        let text = std::fs::read(self.path.join("Makefile")).ok()?;
+        Some(String::from_utf8_lossy(&text).into_owned())
+    }
+
+    /// Where the files of the SD card are, or will be.
+    pub fn card_folder(&self) -> PathBuf {
+        self.directory().join(Self::CARD_FOLDER)
+    }
+
     pub fn include_dirs(&self) -> Vec<PathBuf> {
         let extra = self.config.include_dirs.iter();
         std::iter::once(self.directory().to_owned())
@@ -124,7 +141,7 @@ impl Project {
         if self.path.is_file() {
             return vec![self.path.clone()];
         }
-        files_below(&self.path, &["cpp", "cc", "cxx"])
+        self.files_below(&self.path, &["cpp", "cc", "cxx"])
     }
 
     /// Files that make a difference to the firmware.
@@ -133,7 +150,7 @@ impl Project {
         let folders = self.include_dirs();
         folders
             .iter()
-            .flat_map(|dir| files_below(dir, &EXTENSIONS))
+            .flat_map(|dir| self.files_below(dir, &EXTENSIONS))
             .collect()
     }
 
@@ -149,29 +166,35 @@ impl Project {
         }
         hasher.finish()
     }
-}
 
-fn files_below(directory: &Path, extensions: &[&str]) -> Vec<PathBuf> {
-    let mut files = Vec::new();
-    let mut pending = vec![directory.to_owned()];
-    while let Some(directory) = pending.pop() {
-        for entry in std::fs::read_dir(directory).into_iter().flatten().flatten() {
-            let path = entry.path();
-            let name = entry.file_name();
-            if path.is_dir() {
-                // `build` is where the libDaisy Makefile puts its output.
-                if name != "build" && !name.to_string_lossy().starts_with('.') {
-                    pending.push(path);
+    fn files_below(&self, directory: &Path, extensions: &[&str]) -> Vec<PathBuf> {
+        let mut files = Vec::new();
+        let mut pending = vec![directory.to_owned()];
+        while let Some(directory) = pending.pop() {
+            // What firmware saves on the card must not restart it.
+            let is_card = |name: &OsStr| {
+                directory == self.directory() && name.eq_ignore_ascii_case(Self::CARD_FOLDER)
+            };
+            let entries = std::fs::read_dir(&directory).into_iter().flatten();
+            for entry in entries.flatten() {
+                let path = entry.path();
+                let name = entry.file_name();
+                if path.is_dir() {
+                    // `build` is where the libDaisy Makefile puts its output.
+                    let is_hidden = name.to_string_lossy().starts_with('.');
+                    if name != "build" && !is_hidden && !is_card(&name) {
+                        pending.push(path);
+                    }
+                } else if let Some(extension) = path.extension().and_then(|e| e.to_str())
+                    && extensions.iter().any(|e| e.eq_ignore_ascii_case(extension))
+                {
+                    files.push(path);
                 }
-            } else if let Some(extension) = path.extension().and_then(|e| e.to_str())
-                && extensions.iter().any(|e| e.eq_ignore_ascii_case(extension))
-            {
-                files.push(path);
             }
         }
+        files.sort();
+        files
     }
-    files.sort();
-    files
 }
 
 /// Notices edits to a project by looking at its files now and then.
@@ -239,13 +262,14 @@ mod tests {
     }
 
     #[test]
-    fn finds_sources_but_not_build_output() {
+    fn finds_sources_but_not_build_output_or_the_sd_card() {
         let dir = folder(&[
             ("main.cpp", ""),
             ("dsp/filter.cc", ""),
             ("dsp/filter.h", ""),
             ("build/generated.cpp", ""),
             (".git/hook.cpp", ""),
+            ("SDCard/copy.cpp", ""),
         ]);
         let project = Project::open(dir.path()).unwrap();
         let names: Vec<_> = project
@@ -254,6 +278,7 @@ mod tests {
             .map(|p| p.file_name().unwrap().to_str().unwrap().to_owned())
             .collect();
         assert_eq!(names, ["filter.cc", "main.cpp"]);
+        assert_eq!(project.watched_files().len(), 3);
     }
 
     #[test]

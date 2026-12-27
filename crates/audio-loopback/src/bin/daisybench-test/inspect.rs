@@ -5,7 +5,8 @@ use std::path::{Path, PathBuf};
 
 use audio_loopback::analysis::{decibels, peak, rms, strongest_frequency};
 use audio_loopback::{
-    MidiInput, Outcome, Rendered, Signal, Suite, TestCase, load_board, save_display, write_wav,
+    MidiInput, NO_AUDIO, Outcome, Rendered, Signal, Suite, TestCase, load_board, save_display,
+    write_wav,
 };
 use mcu_runtime::{Build, MidiPort, Project, Toolchain};
 use serde_json::{Map, Value, json};
@@ -116,6 +117,7 @@ struct Saved {
     audio: Option<PathBuf>,
     /// In the order of the displays.
     displays: Vec<PathBuf>,
+    card: Option<PathBuf>,
 }
 
 fn save(folder: &Path, run: &Rendered) -> Result<Saved, AnyError> {
@@ -129,9 +131,15 @@ fn save(folder: &Path, run: &Rendered) -> Result<Saved, AnyError> {
         save_display(&path, frame)?;
         displays.push(path);
     }
+    // Not "sdcard", as this may be the project's folder.
+    let card = run.card.as_ref().map(|card| {
+        let folder = folder.join("sdcard-after");
+        card.save(&folder).map(|()| folder)
+    });
     Ok(Saved {
         audio: Some(audio),
         displays,
+        card: card.transpose()?,
     })
 }
 
@@ -230,7 +238,13 @@ fn report(
             json!({ "at": tidy(message.at), "port": port, "bytes": message.bytes })
         })
         .collect();
+    let card = run.card.as_ref().map(|card| card.files());
+    let files = card.iter().flatten().take(MOST);
+    let files: Vec<_> = files
+        .map(|file| json!({ "name": file.name, "bytes": file.bytes }))
+        .collect();
     let rest = json!({
+        "plays_audio": run.plays_audio,
         "sample_rate": run.format.sample_rate,
         "block_size": run.format.block_size,
         "input": sides(&run.input),
@@ -245,6 +259,11 @@ fn report(
         "printed_lines": run.printed.len(),
         "midi_sent": midi,
         "midi_messages": run.midi.len(),
+        "sd_card": card.as_ref().map(|all| json!({
+            "files": files,
+            "file_count": all.len(),
+            "saved": saved.card,
+        })),
     });
     let (Value::Object(all), Value::Object(rest)) = (&mut report, rest) else {
         unreachable!("both are objects");
@@ -297,6 +316,9 @@ fn print_text(report: &Value) {
             );
         }
     }
+    if report["plays_audio"] == false {
+        println!("  {NO_AUDIO}");
+    }
     println!("\nControls and LEDs");
     for (name, value) in entries("controls") {
         println!("  {name:<12}  {value}");
@@ -328,6 +350,17 @@ fn print_text(report: &Value) {
     }
     if let Some(path) = report["saved_audio"].as_str() {
         println!("\nAudio saved as {path}");
+    }
+    let card = &report["sd_card"];
+    if !card.is_null() {
+        println!("\nSD card");
+        for file in card["files"].as_array().into_iter().flatten() {
+            let name = file["name"].as_str().unwrap_or_default();
+            println!("  {name}, {} bytes", file["bytes"]);
+        }
+        if let Some(path) = card["saved"].as_str() {
+            println!("  saved as {path}");
+        }
     }
     if report["printed_lines"] != 0 {
         println!("\nPrinted ({} lines)", report["printed_lines"]);

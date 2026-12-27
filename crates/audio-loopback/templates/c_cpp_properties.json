@@ -11,10 +11,17 @@
         "${DAISYBENCH_HOME}/firmware/shim/include",
         "${DAISYBENCH_HOME}/firmware/third_party/libDaisy/src",
         "${DAISYBENCH_HOME}/firmware/third_party/DaisySP/Source",
-        "${DAISYBENCH_HOME}/firmware/third_party/DaisySP/Source/Utility"
+        "${DAISYBENCH_HOME}/firmware/third_party/DaisySP/Source/Utility",
+        "${DAISYBENCH_HOME}/firmware/third_party/DaisySP/DaisySP-LGPL/Source"
       ],
       "forcedInclude": ["${DAISYBENCH_HOME}/firmware/shim/include/daisybench_prelude.h"],
-      "defines": ["DAISYBENCH=1", "NOMINMAX", "_USE_MATH_DEFINES", "_CRT_SECURE_NO_WARNINGS"],
+      "defines": [
+        "DAISYBENCH=1",
+        "NOMINMAX",
+        "USE_DAISYSP_LGPL",
+        "_USE_MATH_DEFINES",
+        "_CRT_SECURE_NO_WARNINGS"
+      ],
       "cppStandard": "c++20",
       "intelliSenseMode": "windows-msvc-x64"
     }

@@ -30,7 +30,8 @@ means that the board or firmware has a problem, 2 that nothing could be run.
 3. Edit `main.cpp` and `tests.json`, then run `daisybench-test <project> --json`.
    Compiler errors are listed under `diagnostics`, with file and line.
 4. See what the firmware did with `daisybench-test inspect <project> --json`: levels
-   and pitch, displays, LED currents, voltages, pins, printed text and MIDI sent.
+   and pitch, displays, LED currents, voltages, pins, printed text, MIDI sent and files
+   on the SD card.
 
    ```powershell
    daisybench-test inspect <project> --set RV1=0.8 --input sine:220 --seconds 2 --json
@@ -38,7 +39,8 @@ means that the board or firmware has a problem, 2 that nothing could be run.
    daisybench-test inspect <project> --test "part of a test's name" --json
    ```
 
-   `--save` writes the sound as a WAV file and each display as a PNG.
+   `--save` writes the sound as a WAV file, each display as a PNG and the files on the
+   SD card.
 5. Look at the board as the user will see it. This opens the window for a few
    seconds, without sound:
 
@@ -67,6 +69,7 @@ itself.
 | Test signals and checks | `crates\audio-loopback\README.md`, `schemas\tests.schema.json` |
 | Names and values of controls, automation | `crates\sim-devices\README.md` |
 | What is simulated and what is not | `firmware\README.md` |
+| SD card; reverb and filters under the LGPL | `firmware\README.md` |
 | Real Daisy: building, sending, large programs | `crates\daisy-link\README.md` |
 | libDaisy and DaisySP | `firmware\third_party` (headers; do not edit) |
 
@@ -87,6 +90,8 @@ itself.
 - Do not set up `DSY_SDRAM_BSS` variables with constructors; call an init function
   after `hw.Init()`.
 - Smooth knob values, or the sound crackles when they move.
+- The project's folder `sdcard` is the SD card. It uses D1 to D6, so wire nothing to these.
+  Close files after writing. Tests work on a copy of the folder.
 - The firmware needs `System::Delay(1)` or similar in its main loop.
 - The PC is much faster than the Daisy. Passing tests do not show that the firmware
   is fast enough there, or that it fits; `daisybench-flash build` tells the latter.

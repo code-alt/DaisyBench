@@ -493,10 +493,14 @@ impl Side {
                 Some(MainState::Crashed) => "crashed",
                 Some(MainState::Stopped | MainState::Killed) | None => "stopped",
             };
-            ui.label(format!(
-                "Audio at {:.0} Hz in blocks of {}. Main loop: {state}.",
-                format.sample_rate, format.block_size
-            ));
+            let audio = match format.running {
+                true => format!(
+                    "Audio at {:.0} Hz in blocks of {}.",
+                    format.sample_rate, format.block_size
+                ),
+                false => "No audio.".to_owned(),
+            };
+            ui.label(format!("{audio} Main loop: {state}."));
         }
         let mismatches = bench.pin_mismatches(document);
         if !mismatches.is_empty() {
@@ -631,8 +635,10 @@ fn describe_pin(
     output: f64,
     logic_volts: f64,
 ) -> (String, String) {
-    let PinUse::Mode(mode) = use_ else {
-        return ("nothing".to_owned(), String::new());
+    let mode = match use_ {
+        PinUse::Unused => return ("nothing".to_owned(), String::new()),
+        PinUse::SdCard => return ("SD card".to_owned(), String::new()),
+        PinUse::Mode(mode) => mode,
     };
     let mut text = mode_name(mode).to_owned();
     match pull {
