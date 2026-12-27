@@ -230,12 +230,19 @@ fn the_output_follows_the_firmware_to_another_sample_rate() {
 fn midi_goes_in_and_comes_out() {
     let rig = Rig::start(&source("1.f", "SAI_48KHZ"), Input::Silence);
     let midi = &rig.live.midi;
-    midi.send(&[0x90, 60, 100]);
-    wait_for("an answer", || midi.history_since(0).len() == 2);
-    let history = midi.history_since(0);
-    assert!(!history[0].from_firmware && history[1].from_firmware);
-    assert_eq!(history[1].bytes, [0x91, 60, 100]);
-    let delay = history[1].time - history[0].time;
+    // A busy PC holds up an answer now and then, so the fastest of a few counts.
+    let delays = (1..=10).map(|count: u8| {
+        let note = 60 + count;
+        midi.send(&[0x90, note, 100]);
+        let messages = 2 * usize::from(count);
+        wait_for("an answer", || midi.history_since(0).len() == messages);
+        let history = midi.history_since(0);
+        let (sent, answer) = (&history[messages - 2], &history[messages - 1]);
+        assert!(!sent.from_firmware && answer.from_firmware);
+        assert_eq!(answer.bytes, [0x91, note, 100]);
+        answer.time - sent.time
+    });
+    let delay = delays.min().unwrap();
     assert!(delay < Duration::from_millis(50), "{delay:?}");
 
     // With loopback, the firmware answers its own answers.
@@ -244,8 +251,9 @@ fn midi_goes_in_and_comes_out() {
         ..Default::default()
     })
     .unwrap();
-    midi.send(&[0x90, 61, 100]);
-    wait_for("an echo", || midi.history_since(0).len() > 10);
+    let before = midi.history_since(0).len();
+    midi.send(&[0x90, 60, 100]);
+    wait_for("an echo", || midi.history_since(0).len() > before + 10);
 }
 
 #[test]

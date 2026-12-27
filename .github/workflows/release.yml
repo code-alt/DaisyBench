@@ -30,9 +30,10 @@ jobs:
       - name: Update Rust
         run: rustup update stable --no-self-update
 
-      # The window's own tests need a graphics card.
+      # The window's own tests need a graphics card. Some of the others measure time, so
+      # they run one after the other.
       - name: Test
-        run: cargo test --workspace --exclude daisybench --locked
+        run: cargo test --workspace --exclude daisybench --locked --no-fail-fast -- --test-threads=1
 
       - name: Package
         shell: pwsh
