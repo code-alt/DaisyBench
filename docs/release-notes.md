@@ -7,6 +7,12 @@ Write C++ for the Daisy Seed, try it on a virtual breadboard, and send it to the
 
 There is nothing else to install: the compilers, libDaisy and DaisySP are included. Windows may warn about the program because it is not signed; choose More info > Run anyway.
 
+New in 0.1.2:
+
+- Open files stay in one row of tabs that scrolls sideways, with a list of all files when they do not fit. Right-click a tab to close several.
+- Unsaved files have a dot, and the current one is easier to see.
+- Buttons at the top of each panel are no longer squeezed against the edge.
+
 New in 0.1.1:
 
 - "Send to Daisy" builds the project for the board, writes it, checks it and starts it.
