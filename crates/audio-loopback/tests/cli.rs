@@ -388,6 +388,7 @@ fn it_finds_itself_on_another_computer() {
         .args(["new", "synth"])
         .current_dir(dir.path())
         .env_remove("DAISYBENCH_HOME")
+        .env_remove("DAISYBENCH_COMPILER")
         .output()
         .unwrap();
     assert_eq!(output.status.code(), Some(0), "{output:?}");

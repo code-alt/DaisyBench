@@ -254,11 +254,11 @@ fn firmware_is_replaced_when_it_is_saved() {
     });
     window.state_mut().show(Lower::Problems);
     pass(&mut window, 0.1);
-    assert!(
-        window
-            .query_by_label_contains("main.cpp(27): error")
-            .is_some()
-    );
+    // Clang finds it at the beginning of the next line.
+    let mut lines = [27, 28]
+        .map(|line| format!("main.cpp({line}): error"))
+        .into_iter();
+    assert!(lines.any(|error| window.query_by_label_contains(&error).is_some()));
     assert!(
         window
             .query_by_label_contains("the last version keeps running")
