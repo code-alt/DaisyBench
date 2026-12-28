@@ -1,6 +1,7 @@
 // Entry point, main loop scheduling, fault reporting and allocation tracking.
 #include "core.h"
 
+#include <array>
 #include <atomic>
 #include <new>
 
@@ -70,6 +71,79 @@ const char* DescribeException(DWORD code)
     }
 }
 
+/** What is known about a crash. Not on the stack, which may be full. */
+struct Crash
+{
+    const char*              text = nullptr;
+    std::array<uint64_t, 16> addresses{};
+    uint32_t                 count = 0;
+    CONTEXT                  context{};
+};
+
+/** Follows the stack from the place of the crash to the callers. */
+void Trace(Crash& crash)
+{
+    CONTEXT&          context = crash.context;
+    const auto* const stack   = reinterpret_cast<const NT_TIB*>(NtCurrentTeb());
+    const auto        module  = reinterpret_cast<uint64_t>(&__ImageBase);
+    const auto* const headers = reinterpret_cast<const IMAGE_NT_HEADERS*>(module + __ImageBase.e_lfanew);
+    for(int depth = 0; depth < 64 && crash.count < crash.addresses.size(); depth++)
+    {
+        // The others are where a call returns to, which can be the next line already.
+        const uint64_t address = depth == 0 ? context.Rip : context.Rip - 1;
+        if(address - module < headers->OptionalHeader.SizeOfImage)
+            crash.addresses[crash.count++] = address;
+
+        DWORD64     base     = 0;
+        auto* const function = RtlLookupFunctionEntry(context.Rip, &base, nullptr);
+        if(function)
+        {
+            void*   data  = nullptr;
+            DWORD64 frame = 0;
+            RtlVirtualUnwind(UNW_FLAG_NHANDLER, base, context.Rip, function, &context, &data, &frame, nullptr);
+        }
+        else
+        {
+            // Nothing but a return address, also after a call through a bad pointer.
+            const auto* const top = reinterpret_cast<const DWORD64*>(context.Rsp);
+            if(top < stack->StackLimit || top + 1 > stack->StackBase)
+                return;
+            context.Rip = *top;
+            context.Rsp += sizeof(*top);
+        }
+        if(context.Rip == 0)
+            return;
+    }
+}
+
+/** Runs while the stack is still as it was. */
+int Examine(const EXCEPTION_POINTERS* exception, Crash& crash, bool can_trace)
+{
+    // With Clang, destructors that run after a C++ exception end in another one.
+    if(crash.text)
+        return EXCEPTION_EXECUTE_HANDLER;
+    const DWORD code = exception->ExceptionRecord->ExceptionCode;
+    crash.text       = DescribeException(code);
+    if(can_trace || code != EXCEPTION_STACK_OVERFLOW)
+    {
+        __try
+        {
+            crash.context = *exception->ContextRecord;
+            Trace(crash);
+        }
+        __except(EXCEPTION_EXECUTE_HANDLER)
+        {
+            // The stack was damaged. What was found until then has to do.
+        }
+    }
+    return EXCEPTION_EXECUTE_HANDLER;
+}
+
+void ReportCrash(const Crash& crash)
+{
+    host->crash(host->context, crash.text, crash.addresses.data(), crash.count);
+}
+
 int32_t RunMainCpp()
 {
     try
@@ -85,13 +159,17 @@ int32_t RunMainCpp()
 
 int32_t RunMainGuarded()
 {
+    static Crash crash;
+    // Room to examine a stack overflow.
+    ULONG reserve = 32 * 1024;
+    SetThreadStackGuarantee(&reserve);
     __try
     {
         return RunMainCpp();
     }
-    __except(EXCEPTION_EXECUTE_HANDLER)
+    __except(Examine(GetExceptionInformation(), crash, true))
     {
-        Report(DB_FAULT_CRASH, DescribeException(GetExceptionCode()));
+        ReportCrash(crash);
         return DB_MAIN_CRASHED;
     }
 }
@@ -107,6 +185,7 @@ int32_t RunMain()
 /** A crash silences the firmware, as a hard fault would, but not the workbench. */
 void Process(const float* input, float* output)
 {
+    static Crash    crash;
     db_audio_format format;
     GetAudioFormat(&format);
     if(!crashed)
@@ -120,10 +199,10 @@ void Process(const float* input, float* output)
         {
             RunAudioCallback(input, output);
         }
-        __except(EXCEPTION_EXECUTE_HANDLER)
+        __except(Examine(GetExceptionInformation(), crash, false))
         {
             crashed = true;
-            Report(DB_FAULT_CRASH, DescribeException(GetExceptionCode()));
+            ReportCrash(crash);
         }
         _mm_setcsr(saved);
         current_thread = caller;

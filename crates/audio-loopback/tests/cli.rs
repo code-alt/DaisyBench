@@ -504,6 +504,30 @@ int main()
 }
 
 #[test]
+fn a_crash_names_the_line() {
+    let dir = project("0.0f");
+    let main = dir.path().join("main.cpp");
+    let code = fs::read_to_string(&main).unwrap();
+    let crash = "*static_cast<volatile int*>(nullptr) = 1;\n";
+    // Before the audio starts, and after.
+    for before in ["    hw.StartAudio", "    while"] {
+        let at = code.rfind(before).unwrap();
+        fs::write(&main, [&code[..at], crash, &code[at..]].concat()).unwrap();
+        // Visual C++ can be one line off.
+        let line = code[..at].lines().count() + 1;
+        let places = [line, line + 1].map(|line| format!("at main.cpp, line {line}"));
+        for arguments in [&["."][..], &["inspect", ".", "--json"]] {
+            let (output, text) = run(dir.path(), arguments);
+            assert_eq!(output.status.code(), Some(1), "{text}");
+            assert!(
+                places.iter().any(|p| text.contains(p)),
+                "{places:?}: {text}"
+            );
+        }
+    }
+}
+
+#[test]
 fn projects_can_be_started() {
     let dir = tempfile::tempdir().unwrap();
     let (output, text) = run(dir.path(), &["new", "synths/first", "--json"]);

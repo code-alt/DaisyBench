@@ -12,7 +12,7 @@
 extern "C" {
 #endif
 
-#define DB_ABI_VERSION 3u
+#define DB_ABI_VERSION 4u
 
 /* Largest block libDaisy allows, in frames. */
 #define DB_MAX_BLOCK_SIZE 256u
@@ -97,6 +97,9 @@ typedef struct db_host_api {
     void (*log)(void* context, const char* text, uint32_t size);
     /* RT. `text` is null-terminated. */
     void (*fault)(void* context, uint32_t kind, const char* text);
+    /* RT. DB_FAULT_CRASH, with where it happened: the address of the instruction, then
+     * those that called it, as far as they are in the DLL. */
+    void (*crash)(void* context, const char* text, const uint64_t* addresses, uint32_t count);
 
     /* Whether the audio callback treats denormal numbers as zero. They are slow
      * on some PCs, but tests should find them. */

@@ -28,7 +28,8 @@ means that the board or firmware has a problem, 2 that nothing could be run.
 2. Edit `board.json`, then run `board-check check board.json --json` until it
    passes. Each violation says which pins and nets are concerned.
 3. Edit `main.cpp` and `tests.json`, then run `daisybench-test <project> --json`.
-   Compiler errors are listed under `diagnostics`, with file and line.
+   Compiler errors are listed under `diagnostics`, with file and line. A crash is
+   reported with its line, too.
 4. See what the firmware did with `daisybench-test inspect <project> --json`: levels
    and pitch, displays, LED currents, voltages, pins, printed text, MIDI sent and files
    on the SD card.

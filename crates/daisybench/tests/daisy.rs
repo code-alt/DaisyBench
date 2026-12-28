@@ -13,6 +13,7 @@ use daisybench::side::Tab;
 use daisybench::{Central, Lower, Options};
 use eframe::egui::{Event, Key, Modifiers, Role};
 use egui_kittest::kittest::Queryable;
+use mcu_runtime::{BuildState, MainState};
 
 /// Without the compiler for the Daisy, there is nothing to send.
 fn has_kit() -> bool {
@@ -127,6 +128,48 @@ fn mistakes_lead_to_their_line() {
     pass(&mut window, 0.1);
     assert!(!window.state().editor().is_empty());
     assert!(has(&window, "Open in my editor"));
+}
+
+#[test]
+fn crashes_lead_to_their_line() {
+    let dir = tempfile::tempdir().unwrap();
+    let project = new_project(dir.path());
+    let main = project.join("main.cpp");
+    let code = std::fs::read_to_string(&main).unwrap();
+    let crash = "\n    *static_cast<volatile int*>(nullptr) = 1;\n";
+    // The first time after the firmware has started, then before.
+    for (before, swaps) in [("    while", 1), ("    hw.StartAudio", 0)] {
+        let at = code.rfind(before).unwrap();
+        let line = code[..at].lines().count() + 2;
+        std::fs::write(&main, [&code[..at], crash, &code[at..]].concat()).unwrap();
+        let options = Options {
+            project: Some(project.clone()),
+            ..Default::default()
+        };
+        let mut window = open(options, SIZE);
+        wait(&mut window, "the crash", |app| {
+            let status = app.bench().unwrap().live.firmware.status();
+            status.main_state == Some(MainState::Crashed) || status.build == BuildState::Failed
+        });
+        let status = window.state().bench().unwrap().live.firmware.status();
+        assert_eq!(status.swaps, swaps, "{status:?}");
+        window.state_mut().show(Lower::Problems);
+        pass(&mut window, 0.1);
+        // Visual C++ can be one line off.
+        let describe = |line| match swaps {
+            1 => format!("array index) at main.cpp, line {line}"),
+            _ => format!("main.cpp({line}): error: crashed here"),
+        };
+        let mut places = [line, line + 1].map(describe).into_iter();
+        let place = places
+            .find(|p| has(&window, p))
+            .expect("the place is shown");
+        assert_eq!(has(&window, "Crashed at main.cpp, line"), swaps == 1);
+        window.get_by_label_contains(&place).click();
+        pass(&mut window, 0.1);
+        assert!(!window.state().editor().is_empty());
+        assert!(has(&window, "Open in my editor"));
+    }
 }
 
 #[test]

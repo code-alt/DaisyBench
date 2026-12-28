@@ -16,6 +16,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use crate::extras::Extras;
 use crate::project::Project;
+use crate::symbols;
 
 const TARGET: &str = "x86_64-pc-windows-msvc";
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -51,6 +52,8 @@ const MSVC_USER_FLAGS: &[&str] = &[
     // GCC accepts an `int main` that never returns.
     "/wd4716",
     "/Dmain=daisybench_main",
+    // To tell where a crash was.
+    "/Z7",
 ];
 
 const CLANG_FLAGS: &[&str] = &[
@@ -69,7 +72,13 @@ const CLANG_FLAGS: &[&str] = &[
     "-fno-color-diagnostics",
 ];
 
-const CLANG_USER_FLAGS: &[&str] = &["-Wall", "-Dmain=daisybench_main"];
+const CLANG_USER_FLAGS: &[&str] = &[
+    "-Wall",
+    "-Dmain=daisybench_main",
+    // To tell where a crash was.
+    "-gline-tables-only",
+    "-gcodeview",
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DiagnosticLevel {
@@ -254,18 +263,30 @@ impl Toolchain {
         };
         link.extend(compiled.objects.iter().map(|o| text(o)));
         link.push(text(&shim));
+        let pdb = text(&build.dll.with_extension(symbols::PDB));
         match self.kind {
             Kind::Msvc => {
                 link.push(format!("/Fe{}", text(&build.dll)));
                 link.push("/link".to_owned());
                 link.push("/INCLUDE:daisybench_firmware".to_owned());
+                // Merging functions that are the same would mix up their lines.
+                link.extend(strings(&["/DEBUG", "/INCREMENTAL:NO", "/OPT:REF,NOICF"]));
+                link.push(format!("/PDB:{pdb}"));
             }
-            Kind::Clang => link.extend(["-o".to_owned(), text(&build.dll)]),
+            Kind::Clang => {
+                link.extend(["-Xlinker".to_owned(), format!("--pdb={pdb}")]);
+                link.extend(["-o".to_owned(), text(&build.dll)]);
+            }
         }
         let output = self.run(&self.compiler, &build.directory, "link", &link)?;
         if !output.success {
             return Err(BuildError::Failed(explain_link_errors(output.diagnostics)));
         }
+        let folders: Vec<_> = project.include_dirs().iter().map(|f| text(f)).collect();
+        std::fs::write(
+            build.dll.with_extension(symbols::FOLDERS),
+            folders.join("\n"),
+        )?;
         build.duration = started.elapsed();
         Ok(build)
     }
@@ -441,9 +462,14 @@ impl Toolchain {
         // byte order mark is the one encoding that works for any path.
         let response = directory.join(format!("{step}.rsp"));
         let mut contents = vec![0xff, 0xfe];
+        let mut separator = "\r\n";
         for argument in arguments {
-            let line = format!("{}\r\n", quote(argument));
-            contents.extend(line.encode_utf16().flat_map(u16::to_le_bytes));
+            // Visual C++ passes on to the linker what follows on the same line.
+            if argument == "/link" {
+                separator = " ";
+            }
+            let text = quote(argument) + separator;
+            contents.extend(text.encode_utf16().flat_map(u16::to_le_bytes));
         }
         std::fs::write(&response, contents)?;
 

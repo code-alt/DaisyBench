@@ -50,6 +50,13 @@ The DMA of the SD card does not reach all of the Daisy's memory. `CardProblem` i
 `firmware/shim/src/core.cpp` tells which address would be out of its reach, from the
 section of the DLL, the stack and the `APP_TYPE` in the project's Makefile.
 
+## Crashes
+
+The shim catches a crash while the stack is still intact and follows it to the callers;
+`Trace` in `firmware/shim/src/core.cpp` does that. `symbols.rs` looks the addresses up in
+the PDB file of the build, which both compilers write, and takes the first one that is in
+a file of the project. Only the project's own files are compiled with line numbers.
+
 ## Real-time safety
 
 The audio path uses atomics and lock-free queues only. Old firmware is unloaded

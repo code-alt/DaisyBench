@@ -21,7 +21,7 @@ use eframe::egui::{
     Modifiers, Panel, Rect, RichText, ScreenshotCallback, ScrollArea, Sense, Slider, Ui,
     ViewportCommand, Window, vec2,
 };
-use mcu_runtime::{BuildState, LogLine, LogSource, Project, Toolchain};
+use mcu_runtime::{BuildState, Fault, FaultKind, LogLine, LogSource, Project, Toolchain};
 
 use crate::bench::Bench;
 use crate::canvas::{Canvas, Selection, paint_screen};
@@ -1112,6 +1112,7 @@ impl App {
         };
         let status = bench.live.firmware.status();
         let seconds = status.build_time.map_or(0.0, |t| t.as_secs_f64());
+        let crash = status.faults.iter().find(|f| f.kind == FaultKind::Crash);
         let (text, color, target) = match status.build {
             BuildState::Waiting | BuildState::Building => {
                 ui.spinner();
@@ -1119,6 +1120,14 @@ impl App {
             }
             BuildState::Failed => (
                 "Build failed; the last version keeps running".to_owned(),
+                theme::ERROR,
+                Lower::Problems,
+            ),
+            BuildState::Current if let Some(crash) = crash => (
+                match &crash.place {
+                    Some(place) => format!("Crashed at {place}"),
+                    None => "Crashed".to_owned(),
+                },
                 theme::ERROR,
                 Lower::Problems,
             ),
@@ -1346,10 +1355,12 @@ impl App {
         }
     }
 
-    /// Where the compilers found errors.
+    /// Where the compilers found errors, and where the firmware crashed.
     fn marks(&self) -> Marks {
         let status = self.bench.as_ref().map(|b| b.live.firmware.status());
-        let simulated = status.unwrap_or_default().diagnostics;
+        let status = status.unwrap_or_default();
+        let mut simulated = status.diagnostics;
+        simulated.extend(status.faults.iter().filter_map(Fault::diagnostic));
         let mut marks = Marks::new();
         for diagnostic in simulated.iter().chain(self.daisy.diagnostics()) {
             if let (Some(file), mcu_runtime::DiagnosticLevel::Error) =
@@ -1543,7 +1554,11 @@ impl App {
                 }
                 for fault in &status.faults {
                     empty = false;
-                    problem(ui, theme::ERROR, "Firmware", &fault.to_string());
+                    if problem(ui, theme::ERROR, "Firmware", &fault.to_string())
+                        && let Some(place) = &fault.place
+                    {
+                        open = Some((place.file.clone(), Some(place.line)));
+                    }
                 }
                 if let Some(bench) = &self.bench {
                     let meters = &bench.live.audio.meters;

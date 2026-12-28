@@ -22,6 +22,7 @@ mod io;
 mod pins;
 mod project;
 mod session;
+mod symbols;
 
 pub use abi::MAX_BLOCK_SIZE;
 pub use clock::ClockMode;
@@ -39,3 +40,4 @@ pub use io::{
 pub use pins::{PinMismatch, compare_pins};
 pub use project::{Project, ProjectConfig, ProjectError, Watcher};
 pub use session::{BuildState, HotReloader, Session, Status, Swap, SwapError};
+pub use symbols::Place;

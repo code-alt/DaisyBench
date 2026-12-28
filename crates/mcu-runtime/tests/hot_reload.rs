@@ -119,7 +119,11 @@ fn mistakes_leave_the_old_version_running() {
     .unwrap();
     let error = session.rebuild().unwrap_err();
     assert!(
-        matches!(&error, SwapError::Crashed(r) if r.contains("access violation")),
+        matches!(&error, SwapError::Crashed(crash) if crash.first.contains("access violation")),
+        "{error}"
+    );
+    assert!(
+        error.to_string().ends_with("at main.cpp, line 1"),
         "{error}"
     );
 }

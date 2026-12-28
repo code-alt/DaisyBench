@@ -6,8 +6,8 @@ use std::time::{Duration, Instant};
 use board_core::resolve::Owner;
 use board_core::{PinMode, Pull, ValidatedBoard};
 use mcu_runtime::{
-    AudioFormat, ClockMode, Fault, FaultKind, LoadError, LogSource, MainState, McuIo, MidiPort,
-    PinMismatch, PinUse, Project, compare_pins, start,
+    AudioFormat, ClockMode, Fault, LoadError, LogSource, MainState, McuIo, MidiPort, PinMismatch,
+    PinUse, Project, compare_pins, start,
 };
 use sim_devices::{Automation, Panel, Workbench};
 
@@ -51,8 +51,8 @@ pub enum RenderError {
     Signal(#[from] SignalError),
     #[error("cannot copy the files for the SD card: {0}")]
     Card(#[source] std::io::Error),
-    #[error("the firmware crashed before starting its audio: {0}")]
-    CrashedEarly(String),
+    #[error("the firmware crashed before starting its audio: {}", .0.cause())]
+    CrashedEarly(Box<Fault>),
 }
 
 /// A pin that the firmware has set up.
@@ -169,9 +169,8 @@ fn run(
     if !wait_for_audio {
         main_loop.run_until(0);
     } else if !main_loop.run_until_audio(STARTUP_LIMIT_US, || bench.step(STEP_US as f64)) {
-        let mut faults = main_loop.faults().into_iter();
-        return match faults.find(|f| f.kind == FaultKind::Crash) {
-            Some(fault) => Err(RenderError::CrashedEarly(fault.first)),
+        return match main_loop.crash() {
+            Some(crash) => Err(RenderError::CrashedEarly(Box::new(crash))),
             None => Ok(None),
         };
     }

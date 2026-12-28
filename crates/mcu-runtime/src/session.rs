@@ -24,8 +24,8 @@ pub enum SwapError {
     Build(#[from] BuildError),
     #[error(transparent)]
     Load(#[from] LoadError),
-    #[error("the firmware crashed while starting: {0}")]
-    Crashed(String),
+    #[error("the firmware crashed while starting: {}", .0.cause())]
+    Crashed(Box<Fault>),
     #[error("the audio engine is not running")]
     NoEngine,
 }
@@ -81,11 +81,10 @@ impl Session {
         while !main_loop.audio_format().running && started.elapsed() < START_PATIENCE {
             match main_loop.state() {
                 MainState::Running => std::thread::sleep(Duration::from_millis(1)),
-                MainState::Crashed => {
-                    let faults = main_loop.faults();
-                    let reason = faults.last().map(|f| f.first.clone());
-                    return Err(SwapError::Crashed(reason.unwrap_or_default()));
-                }
+                MainState::Crashed => match main_loop.crash() {
+                    Some(crash) => return Err(SwapError::Crashed(Box::new(crash))),
+                    None => break,
+                },
                 _ => break,
             }
         }
@@ -248,6 +247,7 @@ fn run(mut session: Session, inbox: &Receiver<Request>, status: &Mutex<Status>) 
                     io.log(LogSource::Error, error.to_string());
                     let diagnostics = match &error {
                         SwapError::Build(e) => e.diagnostics().to_vec(),
+                        SwapError::Crashed(crash) => crash.diagnostic().into_iter().collect(),
                         _ => Vec::new(),
                     };
                     update(&|s| {

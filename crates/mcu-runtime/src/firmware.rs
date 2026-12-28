@@ -5,11 +5,11 @@ use std::ffi::{CStr, c_char, c_void};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::ptr::{NonNull, null, null_mut};
-use std::sync::Arc;
 use std::sync::atomic::{
-    AtomicBool, AtomicU8, AtomicU32,
+    AtomicBool, AtomicU8, AtomicU32, AtomicU64,
     Ordering::{Acquire, Relaxed, Release},
 };
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 
 use libloading::os::windows::Library;
@@ -30,7 +30,9 @@ use windows_sys::Win32::System::Threading::{
 
 use crate::abi::{self, FirmwareApi, HostApi, MAX_BLOCK_SIZE, RawAudioFormat};
 use crate::clock::{Clock, ClockMode};
+use crate::compile::{Diagnostic, DiagnosticLevel};
 use crate::io::{LogSource, McuIo};
+use crate::symbols::{self, Place, Symbols};
 
 const STACK_BYTES: usize = 8 * 1024 * 1024;
 /// How long a main loop may take to notice that it should stop.
@@ -79,11 +81,36 @@ pub struct Fault {
     pub count: u32,
     /// What caused the first one.
     pub first: String,
+    /// Where a crash was, if that is known.
+    pub place: Option<Place>,
+}
+
+impl Fault {
+    /// What caused the first one, and where.
+    pub fn cause(&self) -> String {
+        match &self.place {
+            Some(place) => format!("{} at {place}", self.first),
+            None => self.first.clone(),
+        }
+    }
+
+    /// For lists of errors in source files. Nothing if the place is not known.
+    pub fn diagnostic(&self) -> Option<Diagnostic> {
+        let place = self.place.as_ref()?;
+        Some(Diagnostic {
+            level: DiagnosticLevel::Error,
+            file: Some(place.file.clone()),
+            line: Some(place.line),
+            message: format!("crashed here: {}", self.first),
+        })
+    }
 }
 
 impl std::fmt::Display for Fault {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let Fault { kind, count, first } = self;
+        let Fault {
+            kind, count, first, ..
+        } = self;
         match kind {
             FaultKind::Allocation => {
                 write!(
@@ -92,7 +119,7 @@ impl std::fmt::Display for Fault {
                 )
             }
             FaultKind::Blocking => write!(f, "{first} in the audio callback ({count} times)"),
-            FaultKind::Crash => write!(f, "crashed: {first}"),
+            FaultKind::Crash => write!(f, "crashed: {}", self.cause()),
             FaultKind::EarlySdram => write!(
                 f,
                 "{first} wrote to SDRAM, which does not work before hw.Init(); \
@@ -105,6 +132,8 @@ impl std::fmt::Display for Fault {
 
 /// The longest description of a fault, in bytes.
 const FAULT_TEXT: usize = 160;
+/// How many addresses are kept of a crash.
+const TRACE: usize = 16;
 
 /// Written from the audio thread, so a message is copied without allocating.
 #[derive(Debug)]
@@ -124,7 +153,13 @@ impl FaultCell {
     }
 
     fn record(&self, text: &[u8]) {
+        self.record_with(text, || ());
+    }
+
+    /// `first` runs for the first one only.
+    fn record_with(&self, text: &[u8], first: impl FnOnce()) {
         if self.count.fetch_add(1, Relaxed) == 0 {
+            first();
             for (cell, &byte) in self.text.iter().zip(text) {
                 cell.store(byte, Relaxed);
             }
@@ -142,6 +177,7 @@ impl FaultCell {
             kind,
             count: self.count.load(Relaxed),
             first: String::from_utf8_lossy(&bytes).into_owned(),
+            place: None,
         })
     }
 }
@@ -152,6 +188,8 @@ struct Host {
     io: Arc<McuIo>,
     clock: Clock,
     faults: [FaultCell; FaultKind::ALL.len()],
+    /// Where the first crash was, and what called that. Zeros at the end.
+    trace: [AtomicU64; TRACE],
     /// A [`MainState`] as a number.
     main_state: AtomicU8,
 }
@@ -177,11 +215,13 @@ impl Host {
                 sd_card,
                 log,
                 fault,
+                crash,
                 flush_denormals: (mode == ClockMode::Realtime).into(),
             },
             io,
             clock: Clock::new(mode),
             faults: std::array::from_fn(|_| FaultCell::new()),
+            trace: std::array::from_fn(|_| AtomicU64::new(0)),
             main_state: AtomicU8::new(MainState::Running as u8),
         });
         host.api.context = (&raw const *host).cast_mut().cast();
@@ -295,6 +335,22 @@ unsafe extern "C" fn fault(context: *mut c_void, kind: u32, text: *const c_char)
     }
 }
 
+unsafe extern "C" fn crash(
+    context: *mut c_void,
+    text: *const c_char,
+    addresses: *const u64,
+    count: u32,
+) {
+    let host = unsafe { host(context) };
+    let text = unsafe { CStr::from_ptr(text) }.to_bytes();
+    let addresses = unsafe { std::slice::from_raw_parts(addresses, count as usize) };
+    host.faults[FaultKind::Crash as usize].record_with(text, || {
+        for (cell, &address) in host.trace.iter().zip(addresses) {
+            cell.store(address, Relaxed);
+        }
+    });
+}
+
 /// A loaded DLL. It stays loaded until both halves are gone.
 struct Firmware {
     /// Always present until `drop`, which must unload it before `host` goes.
@@ -303,6 +359,9 @@ struct Firmware {
     /// Addresses of the DLL's code and data.
     image: Range<u64>,
     path: PathBuf,
+    symbols: Option<Symbols>,
+    /// Looked up once, as it takes a while.
+    crash_place: OnceLock<Option<Place>>,
     host: Box<Host>,
 }
 
@@ -343,6 +402,8 @@ impl Firmware {
             library: Some(library),
             api,
             image: image_of(api.as_ptr().cast()),
+            symbols: Symbols::load(dll, path.with_extension(symbols::PDB)),
+            crash_place: OnceLock::new(),
             path,
             host,
         })
@@ -366,7 +427,21 @@ impl Firmware {
 
     fn faults(&self) -> Vec<Fault> {
         let cells = FaultKind::ALL.into_iter().zip(&self.host.faults);
-        cells.filter_map(|(kind, cell)| cell.read(kind)).collect()
+        let mut faults: Vec<_> = cells.filter_map(|(kind, cell)| cell.read(kind)).collect();
+        for fault in &mut faults {
+            if fault.kind == FaultKind::Crash {
+                fault.place = self.crash_place.get_or_init(|| self.find_crash()).clone();
+            }
+        }
+        faults
+    }
+
+    fn find_crash(&self) -> Option<Place> {
+        let addresses = self.host.trace.iter().map(|a| a.load(Relaxed));
+        let addresses: Vec<_> = addresses.take_while(|&a| a != 0).collect();
+        let size = (self.image.end - self.image.start) as u32;
+        let symbols = self.symbols.as_ref()?;
+        symbols.find(&addresses, self.image.start, size)
     }
 }
 
@@ -527,6 +602,11 @@ impl MainLoop {
 
     pub fn faults(&self) -> Vec<Fault> {
         self.firmware.faults()
+    }
+
+    pub fn crash(&self) -> Option<Fault> {
+        let mut faults = self.faults().into_iter();
+        faults.find(|f| f.kind == FaultKind::Crash)
     }
 
     /// Microseconds since the firmware started.

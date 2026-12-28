@@ -7,6 +7,11 @@ Write C++ for the Daisy Seed, try it on a virtual breadboard, and send it to the
 
 There is nothing else to install: the compilers, libDaisy and DaisySP are included. Windows may warn about the program because it is not signed; choose More info > Run anyway.
 
+New in 0.1.4:
+
+- When your program crashes in the simulation, DaisyBench names the line of your code, such as "crashed: integer division by zero at main.cpp, line 42". Click it on the Problems tab to go there. This also works for crashes inside DaisySP: you get the line that called it.
+- The top of the window says "Crashed" instead of "Running, with problems".
+
 New in 0.1.3:
 
 - Reverb (`ReverbSc`), `MoogLadder`, `Compressor` and DaisySP's other LGPL effects work in the simulation, and on the Daisy without a change to the Makefile.

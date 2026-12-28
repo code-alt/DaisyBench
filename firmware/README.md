@@ -157,7 +157,14 @@ variable-length arrays.
 Mistakes that hardware answers with dropouts or a crash are reported instead:
 heap use, delays, bus transfers and printing in the audio callback, SDRAM
 variables with constructors, which would run before that memory works, and
-crashes anywhere. Write `DSY_SDRAM_BSS` before the variable's name. A crashed firmware goes silent; the workbench keeps running.
+crashes anywhere. Write `DSY_SDRAM_BSS` before the variable's name.
+
+A crashed firmware goes silent; the workbench keeps running and names the line, as in
+"crashed: integer division by zero at main.cpp, line 42". It is always one of your own
+files: if the crash is inside DaisySP or libDaisy, it is the line that called it. In the
+window, click it on the Problems tab to go there. The code is optimized, so the line
+can be a neighbour of the right one now and then, mostly with Visual C++. Crashes on a real Daisy are not
+reported.
 
 ## Supporting another microcontroller
 
