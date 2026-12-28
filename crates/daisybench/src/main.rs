@@ -170,7 +170,7 @@ fn main() -> ExitCode {
         // Leaves the keyboard to what the user is doing.
         .with_active(picture.is_none())
         .with_inner_size([1440.0, 900.0])
-        .with_min_inner_size([900.0, 600.0])
+        .with_min_inner_size([900.0, 660.0])
         .with_icon(icon());
     let native = eframe::NativeOptions {
         viewport: window,

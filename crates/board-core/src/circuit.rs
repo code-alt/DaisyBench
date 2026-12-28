@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 
 use crate::mcu::{McuPinKind, PinMode};
-use crate::parts::{DisplayBus, GenericRole, JackDirection, PartKind};
+use crate::parts::{DisplayBus, GenericRole, JackDirection, LedCommon, PartKind, RgbLed};
 use crate::resolve::{Owner, ResolvedBoard};
 use crate::schema::{PinConfig, PinRef, Pull};
 
@@ -1013,6 +1013,37 @@ impl<'a> Builder<'a> {
                         forward_volts: p.forward_volts,
                     },
                 );
+            }
+            PartKind::RgbLed(p) => {
+                ports(self, &[Passive; 4]);
+                for (color, pin, forward_volts) in RgbLed::COLORS {
+                    let label = format!("{label}.{color}");
+                    let mut node = nodes[pin];
+                    if p.series_ohms > 0.0 {
+                        let inside = self.new_node();
+                        self.element(
+                            format!("{label} resistor"),
+                            ElementKind::Resistor {
+                                a: node,
+                                b: inside,
+                                ohms: p.series_ohms,
+                            },
+                        );
+                        node = inside;
+                    }
+                    let (anode, cathode) = match p.common {
+                        LedCommon::Anode => (nodes[1], node),
+                        LedCommon::Cathode => (node, nodes[1]),
+                    };
+                    self.element(
+                        label,
+                        ElementKind::Diode {
+                            anode,
+                            cathode,
+                            forward_volts,
+                        },
+                    );
+                }
             }
             PartKind::Ssd1306(p) => {
                 let supply = PowerIn {

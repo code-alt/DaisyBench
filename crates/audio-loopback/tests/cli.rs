@@ -168,6 +168,10 @@ fn mistakes_exit_with_status_2() {
         (&["new", "a", "--without", "tests,glue"], "no part \"glue\""),
         (&[".", "--bare"], "--bare does not apply here"),
         (
+            &["new", "x", "--starter", "kazoo"],
+            "there is no \"kazoo\"; there is volume, bare",
+        ),
+        (
             &["render", ".", "--in", "a", "--out", "b", "--set", "RV1"],
             "CONTROL=NUMBER",
         ),

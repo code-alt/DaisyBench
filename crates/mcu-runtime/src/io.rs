@@ -380,7 +380,8 @@ impl McuIo {
         }
     }
 
-    pub(crate) fn write_output(&self, pin: u16, value: f32) {
+    /// RT. Drives a pin as the firmware would, with a value from 0 to 1.
+    pub fn write_output(&self, pin: u16, value: f32) {
         if let Some(pin) = self.pin(pin) {
             pin.output.store(value.clamp(0.0, 1.0).to_bits(), Relaxed);
         }

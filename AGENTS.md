@@ -23,7 +23,9 @@ means that the board or firmware has a problem, 2 that nothing could be run.
 ## Make something
 
 1. `daisybench-test new C:\path\to\my-synth` starts a project: a volume knob that
-   works, or with `--bare` only the Daisy. Projects can be anywhere. `firmware\expression_delay` is a larger
+   works. `--starter` chooses another beginning: `bare` (only the Daisy), `tone`, `synth`,
+   `delay`, `drums`, `looper`, and `pod` and `pod-synth` for a Daisy Pod, which is then
+   wired up already. Projects can be anywhere. `firmware\expression_delay` is a larger
    example, with its board in `boards\expression_delay.json`.
 2. Edit `board.json`, then run `board-check check board.json --json` until it
    passes. Each violation says which pins and nets are concerned.
@@ -90,6 +92,8 @@ itself.
   on displays in the main loop. Share data with `std::atomic`.
 - Do not set up `DSY_SDRAM_BSS` variables with constructors; call an init function
   after `hw.Init()`.
+- On a Daisy Pod, use `DaisyPod` from `daisy_pod.h`, and leave the wiring in `board.json` as it
+  is. Call `hw.encoder.Increment()` where the encoder is read, or steps get lost.
 - Smooth knob values, or the sound crackles when they move.
 - The project's folder `sdcard` is the SD card. It uses D1 to D6, so wire nothing to these.
   Close files after writing. Tests work on a copy of the folder. Every `FIL`,

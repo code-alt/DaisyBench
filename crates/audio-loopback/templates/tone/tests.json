@@ -1,0 +1,29 @@
+{
+  "tests": [
+    {
+      "name": "the pitch knob halfway gives 311 Hz",
+      "controls": { "RV1": 0.5, "RV2": 1 },
+      "checks": [
+        { "measure": "frequency", "from": 0.3, "min": 309, "max": 313 },
+        { "measure": "peak_db", "from": 0.3, "min": -10, "max": -6 }
+      ]
+    },
+    {
+      "name": "the pitch knob all the way down gives 55 Hz",
+      "controls": { "RV1": 0, "RV2": 1 },
+      "checks": [{ "measure": "frequency", "from": 0.3, "min": 54, "max": 56 }]
+    },
+    {
+      "name": "a sine has no third harmonic",
+      "controls": { "RV1": 0.4, "RV2": 1 },
+      "checks": [{ "measure": "tone_db", "hz": 660, "from": 0.4, "max": -50 }]
+    },
+    {
+      "name": "two presses of the button turn it into a saw, which has one",
+      "seconds": 1.5,
+      "controls": { "RV1": 0.4, "RV2": 1 },
+      "automation": { "SW1": { "steps": { "values": [0, 1, 0, 1, 0], "every": 0.1 } } },
+      "checks": [{ "measure": "tone_db", "hz": 660, "from": 1, "min": -30 }]
+    }
+  ]
+}

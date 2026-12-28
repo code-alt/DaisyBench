@@ -233,6 +233,22 @@
           ]
         },
         {
+          "description": "Three LEDs in one. Pins `red`, `common`, `green`, `blue`.",
+          "type": "object",
+          "properties": {
+            "params": {
+              "$ref": "#/$defs/RgbLed"
+            },
+            "type": {
+              "type": "string",
+              "const": "rgb_led"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
           "description": "Monochrome OLED. I2C pins: `gnd`, `vcc`, `scl`, `sda`.\nSPI pins: `gnd`, `vcc`, `sck`, `mosi`, `res`, `dc`, `cs`.",
           "type": "object",
           "properties": {
@@ -583,6 +599,21 @@
       },
       "additionalProperties": false
     },
+    "LedCommon": {
+      "description": "Which side the colours of an RGB LED share.",
+      "oneOf": [
+        {
+          "description": "To the supply; a colour lights while its pin is low.",
+          "type": "string",
+          "const": "anode"
+        },
+        {
+          "description": "To ground; a colour lights while its pin is high.",
+          "type": "string",
+          "const": "cathode"
+        }
+      ]
+    },
     "McuInstance": {
       "description": "The MCU module and how firmware configures its pins.",
       "type": "object",
@@ -778,6 +809,22 @@
       "required": [
         "ohms"
       ]
+    },
+    "RgbLed": {
+      "type": "object",
+      "properties": {
+        "common": {
+          "$ref": "#/$defs/LedCommon",
+          "default": "anode"
+        },
+        "series_ohms": {
+          "description": "Resistor in series with each colour, if they are on the module.",
+          "type": "number",
+          "format": "double",
+          "default": 0.0
+        }
+      },
+      "additionalProperties": false
     },
     "RotaryEncoder": {
       "type": "object",

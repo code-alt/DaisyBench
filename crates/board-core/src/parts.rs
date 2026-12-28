@@ -80,6 +80,8 @@ pub enum PartKind {
     RotaryEncoder(RotaryEncoder),
     /// Pins `cathode` (1), `anode` (2).
     Led(Led),
+    /// Three LEDs in one. Pins `red`, `common`, `green`, `blue`.
+    RgbLed(RgbLed),
     /// Monochrome OLED. I2C pins: `gnd`, `vcc`, `scl`, `sda`.
     /// SPI pins: `gnd`, `vcc`, `sck`, `mosi`, `res`, `dc`, `cs`.
     Ssd1306(Ssd1306),
@@ -188,6 +190,31 @@ params! {
         /// CSS-style colour used when drawing the part.
         color: String = "#ff3b30".to_owned(),
     }
+}
+
+/// Which side the colours of an RGB LED share.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum LedCommon {
+    /// To the supply; a colour lights while its pin is low.
+    #[default]
+    Anode,
+    /// To ground; a colour lights while its pin is high.
+    Cathode,
+}
+
+params! {
+    RgbLed {
+        common: LedCommon = LedCommon::Anode,
+        /// Resistor in series with each colour, if they are on the module.
+        series_ohms: f64 = 0.0,
+    }
+}
+
+impl RgbLed {
+    /// Name, index of the pin and forward voltage of each colour.
+    pub const COLORS: [(&'static str, usize, f64); 3] =
+        [("red", 0, 2.0), ("green", 2, 2.8), ("blue", 3, 2.8)];
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
@@ -335,6 +362,12 @@ const ENCODER_PINS: PinTable = &[
     ("s2", &["sw2", "e"]),
 ];
 const LED_PINS: PinTable = &[("cathode", &["k", "1"]), ("anode", &["a", "2"])];
+const RGB_LED_PINS: PinTable = &[
+    ("red", &["r", "1"]),
+    ("common", &["com", "2"]),
+    ("green", &["g", "3"]),
+    ("blue", &["b", "4"]),
+];
 const I2C_PINS: PinTable = &[
     ("gnd", &["vss"]),
     ("vcc", &["vdd", "vin"]),
@@ -371,6 +404,7 @@ impl PartKind {
             PartKind::Pushbutton(_) => "pushbutton",
             PartKind::RotaryEncoder(_) => "rotary_encoder",
             PartKind::Led(_) => "led",
+            PartKind::RgbLed(_) => "rgb_led",
             PartKind::Ssd1306(_) => "ssd1306",
             PartKind::I2cDevice(_) => "i2c_device",
             PartKind::SpiDevice(_) => "spi_device",
@@ -388,6 +422,7 @@ impl PartKind {
             PartKind::CvSource(_) => TS_PINS,
             PartKind::RotaryEncoder(_) => ENCODER_PINS,
             PartKind::Led(_) => LED_PINS,
+            PartKind::RgbLed(_) => RGB_LED_PINS,
             PartKind::Ssd1306(p) if p.bus == DisplayBus::Spi => OLED_SPI_PINS,
             PartKind::Ssd1306(_) | PartKind::I2cDevice(_) => I2C_PINS,
             PartKind::SpiDevice(_) => SPI_PINS,
@@ -434,6 +469,8 @@ impl PartKind {
             PartKind::CvSource(p) => positive("output_ohms", p.output_ohms),
             PartKind::RotaryEncoder(p) => positive("detents", f64::from(p.detents)),
             PartKind::Led(p) => positive("forward_volts", p.forward_volts),
+            PartKind::RgbLed(p) if p.series_ohms == 0.0 => {}
+            PartKind::RgbLed(p) => positive("series_ohms", p.series_ohms),
             PartKind::Ssd1306(p) => {
                 positive("width", f64::from(p.width));
                 positive("height", f64::from(p.height));

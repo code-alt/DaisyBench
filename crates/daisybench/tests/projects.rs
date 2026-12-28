@@ -144,6 +144,25 @@ fn a_project_is_created_as_wished() {
 }
 
 #[test]
+fn a_pod_comes_wired_up() {
+    let place = Place::new();
+    let (mut window, _) = place.open(None);
+    window.key_press_modifiers(Modifiers::COMMAND, Key::N);
+    pass(&mut window, 0.1);
+    assert!(has(&window, "Drum machine"));
+    click(&mut window, "Daisy Pod");
+    assert!(!has(&window, "Drum machine"), "that one is for a Seed");
+    assert!(has(&window, "Tour of the Pod"));
+    click(&mut window, "Create");
+    wait_for_firmware(&mut window);
+    assert_eq!(window.state().document().findings().errors(), 0);
+    pass(&mut window, 0.5);
+    let panel = &window.state().bench().unwrap().panel;
+    assert!(panel.led_glow("LED1.red").unwrap() > 0.001);
+    assert_eq!(place.settings().new_project.starter, Starter::Pod);
+}
+
+#[test]
 fn enter_creates_and_escape_does_not() {
     let place = Place::new();
     let (mut window, _) = place.open(None);

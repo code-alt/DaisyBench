@@ -143,9 +143,11 @@ Firmware does not need to have audio: programs that only blink an LED or draw on
 run as well.
 
 [Electrosmith's examples](https://github.com/electro-smith/DaisyExamples) for the Seed run
-as they are, with three exceptions: `Ram` and `HWTest` write to a fixed address, and
-`WavPlayer` is for a Daisy Pod. Some play louder than full scale, which tests report as
-clipping, and those with knobs or buttons need these on the board.
+as they are, except `Ram` and `HWTest`, which write to a fixed address. `WavPlayer` is for a
+Daisy Pod. Of the twelve for the Pod, ten run on the board of a new Pod project. `MusicBox` has
+a variable called `time`, which is a function on Windows, and `MultiEffect` can divide by
+zero, which gives 0 on a Daisy and is a crash here. Some play louder than full scale, which
+tests report as clipping, and those with knobs or buttons need these on the board.
 
 The callback runs on another thread than `main`, not in an interrupt that pauses
 it. Share data with `std::atomic`, which is right for hardware as well.

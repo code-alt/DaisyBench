@@ -17,7 +17,7 @@ mod suite;
 mod wav;
 
 pub use card::{CardCopy, CardFile};
-pub use new_project::{NewProject, Starter, name_problem, update_home};
+pub use new_project::{Carrier, NewProject, Starter, name_problem, update_home};
 pub use picture::{save_display, save_png};
 pub use render::{MidiMessage, PinState, RenderError, Rendered, Scenario, render};
 pub use signal::{Signal, SignalError};

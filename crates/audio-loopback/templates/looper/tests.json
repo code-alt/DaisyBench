@@ -1,0 +1,35 @@
+{
+  "tests": [
+    {
+      "name": "the input is always heard",
+      "input": { "sine": { "hz": 440, "level": 0.2 } },
+      "checks": [{ "measure": "tone_db", "hz": 440, "from": 0.2, "min": -15, "max": -13 }]
+    },
+    {
+      "name": "what was recorded goes on after the input has ended",
+      "seconds": 3,
+      "input": { "noise": { "level": 0.3, "length": 1 } },
+      "controls": { "RV1": 1 },
+      "automation": { "SW1": { "steps": { "values": [0, 1, 0, 1, 0], "every": 0.2 } } },
+      "checks": [
+        { "measure": "rms_db", "from": 1.5, "min": -30 },
+        { "measure": "led_ma", "name": "D1", "from": 0.3, "to": 0.5, "min": 1 },
+        { "measure": "led_ma", "name": "D1", "from": 1.5, "max": 0.01 }
+      ]
+    },
+    {
+      "name": "the other button clears it",
+      "seconds": 3,
+      "input": { "noise": { "level": 0.3, "length": 1 } },
+      "controls": { "RV1": 1 },
+      "automation": {
+        "SW1": { "steps": { "values": [0, 1, 0, 1, 0], "every": 0.2 } },
+        "SW2": { "steps": { "values": [0, 1, 0], "every": 1.2 } }
+      },
+      "checks": [
+        { "measure": "rms_db", "from": 1.05, "to": 1.15, "min": -30 },
+        { "measure": "peak_db", "from": 1.5, "max": -90 }
+      ]
+    }
+  ]
+}

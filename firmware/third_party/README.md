@@ -1,8 +1,9 @@
 # Third-party sources
 
 Copies made by `vendor.ps1`. Both are MIT licensed, apart from the parts below; see the
-LICENSE file in each directory. The only change is a name given to one struct in
-`daisy_core.h`, which C++20 requires.
+LICENSE file in each directory. There are two changes: a name given to one struct in
+`daisy_core.h`, which C++20 requires, and a line in `daisy_pod.cpp` that leaves D13 to the
+encoder.
 
 | Library | Commit |
 | --- | --- |

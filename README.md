@@ -32,7 +32,8 @@ The first time, it opens the demo and plays it through the default output at
 "Audio and MIDI". The [daisybench README](crates/daisybench/README.md) explains
 the window.
 
-File > New project starts one of your own, with a working volume knob or with
+File > New project starts one of your own: for a Seed or a Daisy Pod, with a working volume
+knob, a tone, synth, delay, drum machine or looper to change to your liking, or with
 nothing but the Daisy, and opens its code. Edit it right there, or in your own editor;
 each time you save, the new version plays.
 

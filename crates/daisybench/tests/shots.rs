@@ -65,6 +65,16 @@ fn take_pictures() {
 
 #[test]
 #[ignore = "makes pictures for people"]
+fn take_pictures_of_new_projects() {
+    let mut window = demo();
+    window.key_press_modifiers(Modifiers::COMMAND, Key::N);
+    save(&mut window, "new-seed");
+    click(&mut window, "Daisy Pod");
+    save(&mut window, "new-pod");
+}
+
+#[test]
+#[ignore = "makes pictures for people"]
 fn take_pictures_of_trouble() {
     let mut window = demo();
     window

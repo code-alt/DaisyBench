@@ -555,6 +555,18 @@ fn led_without_a_resistor() {
 }
 
 #[test]
+fn rgb_led_without_resistors() {
+    let bench = |ohms: f64| {
+        Bench::new()
+            .part("D1", "rgb_led", json!({ "series_ohms": ohms }))
+            .wire("3V3", "D1.common")
+            .wire("GND", "D1.red")
+    };
+    only_error(&bench(0.0).check(), Rule::LedWithoutResistor);
+    no_errors(&bench(330.0).check());
+}
+
+#[test]
 fn led_with_a_resistor_on_either_side() {
     let high_side = Bench::new()
         .pin("D7", GpioOut)

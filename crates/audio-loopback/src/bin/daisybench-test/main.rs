@@ -38,7 +38,17 @@ Options:
   -h, --help              show this help
 
 For new:
-  --bare                  only the Daisy, without the volume knob and the jacks
+  --starter <name>        what to start with:
+                            volume     a volume knob (default)
+                            bare       only the Daisy
+                            tone       a tone with two knobs and a button
+                            synth      four voices, played by USB MIDI
+                            delay      echoes
+                            drums      a drum machine
+                            looper     records what is plugged in
+                            pod        a tour of the Daisy Pod
+                            pod-synth  a synth for the Daisy Pod
+  --bare                  the same as --starter bare
   --without <list>        leave out some of tests, guide (AGENTS.md), completion (for
                           VS Code), makefile and gitignore, separated by commas
 
@@ -127,7 +137,7 @@ fn parse(arguments: impl Iterator<Item = String>) -> Result<Options, String> {
             "--set" => &[Task::Inspect, Task::Render],
             "--seconds" | "--input" | "--midi" | "--midi-din" | "--test" => &[Task::Inspect],
             "--in" | "--out" | "--tail" => &[Task::Render],
-            "--bare" | "--without" => &[Task::New],
+            "--bare" | "--starter" | "--without" => &[Task::New],
             _ if argument.starts_with('-') => return Err(format!("unknown option {argument}")),
             _ if subject.is_none() => {
                 subject = Some(argument);
@@ -173,6 +183,13 @@ fn parse(arguments: impl Iterator<Item = String>) -> Result<Options, String> {
             "--in" => options.input = Some(value.into()),
             "--out" => options.output = Some(value.into()),
             "--tail" => options.tail = Some(number(0.0)?),
+            "--starter" => {
+                let found = Starter::ALL.into_iter().find(|s| s.id() == value);
+                options.new.starter = found.ok_or_else(|| {
+                    let names = Starter::ALL.map(Starter::id).join(", ");
+                    format!("--starter: there is no {value:?}; there is {names}")
+                })?;
+            }
             "--without" => {
                 for part in value.split(',') {
                     let new = &mut options.new;

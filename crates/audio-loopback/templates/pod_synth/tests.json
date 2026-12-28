@@ -1,0 +1,46 @@
+{
+  "tests": [
+    {
+      "name": "it is silent until a key is pressed",
+      "checks": [{ "measure": "peak_db", "max": -90 }]
+    },
+    {
+      "name": "it plays notes from the MIDI jack",
+      "midi": [{ "at": 0.1, "bytes": [144, 69, 100], "uart": true }],
+      "checks": [
+        { "measure": "frequency", "from": 0.3, "min": 438, "max": 442 },
+        { "measure": "led_ma", "name": "LED2.red", "from": 0.3, "min": 0.1 }
+      ]
+    },
+    {
+      "name": "it plays notes from USB",
+      "midi": [{ "at": 0.1, "bytes": [144, 57, 100] }],
+      "checks": [{ "measure": "frequency", "from": 0.3, "min": 219, "max": 221 }]
+    },
+    {
+      "name": "notes end when the key goes up",
+      "seconds": 2,
+      "controls": { "RV2": 0 },
+      "midi": [
+        { "at": 0.1, "bytes": [144, 69, 100], "uart": true },
+        { "at": 0.5, "bytes": [128, 69, 0], "uart": true }
+      ],
+      "checks": [{ "measure": "peak_db", "from": 1.2, "max": -70 }]
+    },
+    {
+      "name": "button 1 plays a C",
+      "controls": { "SW1": 1 },
+      "checks": [{ "measure": "frequency", "from": 0.3, "min": 130, "max": 131.6 }]
+    },
+    {
+      "name": "the encoder changes the waveform and the color",
+      "controls": { "SW1": 1, "RV1": 1 },
+      "automation": { "ENC": { "ramp": { "from": 0, "to": 1, "start": 0.1, "duration": 0.1 } } },
+      "checks": [
+        { "measure": "tone_db", "hz": 261.6, "from": 0.5, "max": -45 },
+        { "measure": "led_ma", "name": "LED1.red", "from": 0.5, "max": 0.01 },
+        { "measure": "led_ma", "name": "LED1.green", "from": 0.5, "min": 0.3 }
+      ]
+    }
+  ]
+}

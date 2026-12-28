@@ -227,6 +227,51 @@ fn an_unlit_led_draws_nothing() {
     assert!(rig.volts(D9) < 0.01);
 }
 
+/// Firmware dims the LEDs of a Pod by switching them quickly. An eye sees the average.
+#[test]
+fn an_rgb_led_glows_steadily() {
+    const D20: u16 = 2 * 16 + 1;
+    let board = board(
+        json!({"D20": {"mode": "gpio_out"}, "D19": {"mode": "gpio_out"}}),
+        json!([{"ref": "LED1", "type": "rgb_led", "params": {"series_ohms": 1000}}]),
+        json!([
+            {"name": "3V3D", "pins": ["U1.3V3D", "LED1.common"]},
+            {"name": "R", "pins": ["LED1.red", "U1.D20"]},
+            {"name": "G", "pins": ["LED1.green", "U1.D19"]},
+        ]),
+    );
+    let number = board_core::DaisySeed;
+    let pin = |name| {
+        use board_core::McuProfile;
+        number.gpio_number(number.find_pin(name).unwrap()).unwrap()
+    };
+    assert_eq!(pin("D20"), D20);
+    let mut rig = Rig::new(board);
+    rig.io.write_output(pin("D19"), 1.0);
+    let mut seen = Vec::new();
+    for millisecond in 0..400 {
+        rig.io
+            .write_output(D20, f32::from(u8::from(millisecond % 8 >= 4)));
+        rig.run(1);
+        if millisecond >= 300 {
+            seen.push(rig.panel().led_glow("LED1.red").unwrap());
+        }
+    }
+    let full = 1.3 / 1051.0;
+    let (low, high) = seen
+        .iter()
+        .fold((1.0, 0.0), |(l, h), &a| (f64::min(l, a), f64::max(h, a)));
+    assert!(
+        low > 0.4 * full && high < 0.6 * full,
+        "{low} to {high} of {full}"
+    );
+    assert!(
+        rig.panel().led("LED1.green").unwrap() < 1e-6,
+        "high means off"
+    );
+    assert_eq!(rig.panel().led("LED1"), None);
+}
+
 #[test]
 fn a_step_is_fast_enough_for_real_time() {
     let mut rig = Rig::demo();

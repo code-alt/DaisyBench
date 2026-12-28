@@ -49,7 +49,7 @@ could not be read, so it can be used in scripts. `--json` prints `passed` with t
 - `rail_volts` on a net marks a supply from outside the module, such as a 9 V
   adapter. The module's own 3.3 V outputs and grounds need no marking.
 - Part types: `resistor`, `capacitor`, `potentiometer`, `expression_pedal`,
-  `cv_source`, `pushbutton`, `rotary_encoder`, `led`, `ssd1306`, `i2c_device`,
+  `cv_source`, `pushbutton`, `rotary_encoder`, `led`, `rgb_led`, `ssd1306`, `i2c_device`,
   `spi_device`, `audio_jack` and `generic`. Their pins and parameters are
   described in `schemas/board.schema.json`. Point a `"$schema"` entry at that
   file to get completion in your editor.

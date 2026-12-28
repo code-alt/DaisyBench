@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "name": "PROJECT_NAME",
+  "mcu": {
+    "ref": "U1",
+    "profile": "daisy_seed",
+    "pins": {
+      "D13": { "mode": "gpio_in", "pull": "up", "label": "Encoder press" },
+      "D14": { "mode": "uart_rx", "label": "MIDI in" },
+      "D15": { "mode": "adc", "label": "Knob 2" },
+      "D17": { "mode": "gpio_out", "label": "Light 2 red" },
+      "D18": { "mode": "gpio_out", "label": "Light 1 blue" },
+      "D19": { "mode": "gpio_out", "label": "Light 1 green" },
+      "D20": { "mode": "gpio_out", "label": "Light 1 red" },
+      "D21": { "mode": "adc", "label": "Knob 1" },
+      "D23": { "mode": "gpio_out", "label": "Light 2 blue" },
+      "D24": { "mode": "gpio_out", "label": "Light 2 green" },
+      "D25": { "mode": "gpio_in", "pull": "up", "label": "Encoder B" },
+      "D26": { "mode": "gpio_in", "pull": "up", "label": "Encoder A" },
+      "D27": { "mode": "gpio_in", "pull": "up", "label": "Button 1" },
+      "D28": { "mode": "gpio_in", "pull": "up", "label": "Button 2" }
+    },
+    "placement": { "x": 20, "y": 15 }
+  },
+  "components": [
+    { "ref": "J1", "type": "audio_jack", "params": { "direction": "input" }, "placement": { "x": 4, "y": 17 } },
+    { "ref": "J2", "type": "audio_jack", "params": { "direction": "output" }, "placement": { "x": 4, "y": 24, "rotation": 180 } },
+    { "ref": "MIDI", "type": "generic", "params": { "description": "in", "pins": [{ "name": "out" }] }, "placement": { "x": 4, "y": 9, "rotation": 180 } },
+    { "ref": "RM", "type": "resistor", "params": { "ohms": 1000 }, "placement": { "x": 5, "y": 5 } },
+    { "ref": "SW1", "type": "pushbutton", "placement": { "x": 35, "y": 2 } },
+    { "ref": "SW2", "type": "pushbutton", "placement": { "x": 44, "y": 2 } },
+    { "ref": "ENC", "type": "rotary_encoder", "placement": { "x": 39, "y": 8, "rotation": 90 } },
+    { "ref": "LED1", "type": "rgb_led", "params": { "common": "anode", "series_ohms": 1000 }, "placement": { "x": 35, "y": 16, "rotation": 90 } },
+    { "ref": "LED2", "type": "rgb_led", "params": { "common": "anode", "series_ohms": 1000 }, "placement": { "x": 44, "y": 16, "rotation": 90 } },
+    { "ref": "RV1", "type": "potentiometer", "params": { "ohms": 10000 }, "placement": { "x": 35, "y": 24, "rotation": 90 } },
+    { "ref": "RV2", "type": "potentiometer", "params": { "ohms": 10000 }, "placement": { "x": 44, "y": 24, "rotation": 90 } }
+  ],
+  "nets": [
+    { "name": "GND", "rail_volts": 0, "pins": ["U1.DGND", "U1.AGND", "J1.sleeve", "J2.sleeve", "SW1.2", "SW2.2", "ENC.c", "ENC.s2", "RV1.a", "RV2.a"] },
+    { "name": "USB_5V", "rail_volts": 5, "pins": ["U1.VIN"] },
+    { "name": "3V3A", "pins": ["U1.3V3A", "RV1.b", "RV2.b"] },
+    { "name": "3V3D", "pins": ["U1.3V3D", "LED1.common", "LED2.common", "RM.1"] },
+    { "name": "IN_L", "pins": ["J1.tip", "U1.AUDIO_IN_L"] },
+    { "name": "IN_R", "pins": ["J1.ring", "U1.AUDIO_IN_R"] },
+    { "name": "OUT_L", "pins": ["U1.AUDIO_OUT_L", "J2.tip"] },
+    { "name": "OUT_R", "pins": ["U1.AUDIO_OUT_R", "J2.ring"] },
+    { "name": "KNOB_1", "pins": ["RV1.wiper", "U1.D21"] },
+    { "name": "KNOB_2", "pins": ["RV2.wiper", "U1.D15"] },
+    { "name": "BUTTON_1", "pins": ["SW1.1", "U1.D27"] },
+    { "name": "BUTTON_2", "pins": ["SW2.1", "U1.D28"] },
+    { "name": "ENC_A", "pins": ["ENC.a", "U1.D26"] },
+    { "name": "ENC_B", "pins": ["ENC.b", "U1.D25"] },
+    { "name": "ENC_CLICK", "pins": ["ENC.s1", "U1.D13"] },
+    { "name": "LED1_R", "pins": ["LED1.red", "U1.D20"] },
+    { "name": "LED1_G", "pins": ["LED1.green", "U1.D19"] },
+    { "name": "LED1_B", "pins": ["LED1.blue", "U1.D18"] },
+    { "name": "LED2_R", "pins": ["LED2.red", "U1.D17"] },
+    { "name": "LED2_G", "pins": ["LED2.green", "U1.D24"] },
+    { "name": "LED2_B", "pins": ["LED2.blue", "U1.D23"] },
+    { "name": "MIDI_IN", "pins": ["MIDI.out", "RM.2", "U1.D14"] }
+  ]
+}

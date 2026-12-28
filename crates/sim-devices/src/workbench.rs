@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
 use board_core::circuit::{Circuit, Coupling, LiveCircuit, Node};
-use board_core::parts::{DisplayBus, GenericRole, Taper};
+use board_core::parts::{DisplayBus, GenericRole, RgbLed, Taper};
 use board_core::resolve::Owner;
 use board_core::{PartKind, PinMode, ResolvedBoard, ValidatedBoard};
 use mcu_runtime::{LogSource, McuIo, PinUse};
@@ -17,6 +17,8 @@ use crate::ssd1306::Ssd1306;
 /// PWM pins that may share the circuit around one LED before its brightness
 /// becomes an approximation.
 const MAX_MIXED_PWM: usize = 4;
+/// How long eyes take to follow a light, roughly.
+const EYE_US: f64 = 40_000.0;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum ControlKind {
@@ -59,8 +61,9 @@ impl Shared {
 #[derive(Default)]
 struct PanelState {
     controls: Vec<(Control, Shared)>,
-    /// LEDs by reference, with their average current in amperes.
-    leds: Vec<(String, Shared)>,
+    /// LEDs by reference, with their average current in amperes, and with what an eye
+    /// makes of it.
+    leds: Vec<(String, Shared, Shared)>,
     displays: Vec<(String, Arc<Ssd1306>)>,
     i2c_devices: Vec<(String, Arc<RegisterFile>)>,
     spi_devices: Vec<(String, Arc<SpiRecorder>)>,
@@ -111,11 +114,20 @@ impl Panel {
 
     /// LEDs and the current through them in amperes, averaged over PWM cycles.
     pub fn leds(&self) -> impl Iterator<Item = (&str, f64)> {
-        self.0.leds.iter().map(|(n, amps)| (n.as_str(), amps.get()))
+        let leds = self.0.leds.iter();
+        leds.map(|(name, amps, _)| (name.as_str(), amps.get()))
     }
 
     pub fn led(&self, name: &str) -> Option<f64> {
         self.leds().find(|(n, _)| *n == name).map(|(_, amps)| amps)
+    }
+
+    /// Like `led`, but averaged over a moment. Firmware often dims LEDs by switching
+    /// them on and off, too fast to be seen.
+    pub fn led_glow(&self, name: &str) -> Option<f64> {
+        let mut leds = self.0.leds.iter();
+        leds.find(|(n, ..)| n == name)
+            .map(|(_, _, glow)| glow.get())
     }
 
     pub fn displays(&self) -> impl Iterator<Item = (&str, &Arc<Ssd1306>)> {
@@ -241,7 +253,7 @@ impl Workbench {
             self.circuit.set(output.element, setting);
         }
 
-        self.update_leds();
+        self.update_leds(dt_us);
         self.circuit.update();
         for &(gpio, node) in &self.inputs {
             self.io.set_input(gpio, self.circuit.volts(node));
@@ -254,8 +266,9 @@ impl Workbench {
     /// An LED lights only while its PWM pin is high, so its current has to be
     /// averaged over the on and off states and not worked out from the average
     /// voltage.
-    fn update_leds(&mut self) {
-        for (&led, (_, average)) in self.leds.iter().zip(&self.panel.0.leds) {
+    fn update_leds(&mut self, dt_us: f64) {
+        let share_of_new = 1.0 - (-dt_us / EYE_US).exp();
+        for (&led, (_, average, glow)) in self.leds.iter().zip(&self.panel.0.leds) {
             let related = self.circuit.related(led);
             let mixed: Vec<(usize, f64)> = self
                 .outputs
@@ -280,6 +293,7 @@ impl Workbench {
                 self.circuit.set(element, duty);
             }
             average.set(amps);
+            glow.set(glow.get() + share_of_new * (amps - glow.get()));
         }
     }
 }
@@ -378,7 +392,18 @@ impl Builder<'_> {
             }
             PartKind::Led(_) => {
                 self.leds.push(self.element(&name).expect(expect));
-                self.state.leds.push((name, Shared::new(0.0)));
+                self.state
+                    .leds
+                    .push((name, Shared::new(0.0), Shared::new(0.0)));
+            }
+            PartKind::RgbLed(_) => {
+                for (color, ..) in RgbLed::COLORS {
+                    let name = format!("{name}.{color}");
+                    self.leds.push(self.element(&name).expect(expect));
+                    self.state
+                        .leds
+                        .push((name, Shared::new(0.0), Shared::new(0.0)));
+                }
             }
             PartKind::Ssd1306(p) => {
                 let data_select = (p.bus == DisplayBus::Spi)

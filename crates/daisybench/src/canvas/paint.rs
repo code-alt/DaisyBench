@@ -3,7 +3,7 @@
 use std::f32::consts::{PI, TAU};
 
 use board_core::PartKind;
-use board_core::parts::Ssd1306;
+use board_core::parts::{RgbLed, Ssd1306};
 use eframe::egui::{
     self, Align2, Color32, CursorIcon, Id, Painter, Pos2, Rect, Response, Role, Sense, Shape,
     Stroke, TextureOptions, Ui, Vec2, WidgetInfo, pos2, vec2,
@@ -19,6 +19,8 @@ const KNOB_START: f32 = -0.75 * PI;
 const KNOB_SWEEP: f32 = 1.5 * PI;
 /// An LED with this current is as bright as it gets.
 const FULL_BRIGHTNESS_AMPS: f64 = 0.01;
+/// What RGB LEDs run on.
+const SUPPLY_VOLTS: f64 = 3.3;
 
 impl Canvas {
     pub(super) fn component_ui(
@@ -40,11 +42,31 @@ impl Canvas {
             }
             PartKind::Led(p) => {
                 self.leads(painter, item);
-                let amps = bench.and_then(|b| b.panel.led(reference)).unwrap_or(0.0);
+                let amps = bench
+                    .and_then(|b| b.panel.led_glow(reference))
+                    .unwrap_or(0.0);
                 let color = theme::parse_color(&p.color).unwrap_or(theme::ERROR);
                 let light = amps / FULL_BRIGHTNESS_AMPS;
                 self.led(painter, center, 0.95, color, light, selected);
                 self.cathode_mark(painter, item);
+            }
+            PartKind::RgbLed(p) => {
+                self.box_shape(painter, bounds, theme::BODY, selected);
+                let parts = RgbLed::COLORS.map(|(color, _, volts)| {
+                    let name = format!("{reference}.{color}");
+                    let amps = bench.and_then(|b| b.panel.led_glow(&name)).unwrap_or(0.0);
+                    // Colours that get what the supply can give look equally bright.
+                    let most = (SUPPLY_VOLTS - volts) / p.series_ohms.max(1.0);
+                    (amps / most.min(FULL_BRIGHTNESS_AMPS)).clamp(0.0, 1.0)
+                });
+                let light = parts.into_iter().fold(0.0, f64::max);
+                let color = if light > 0.0 {
+                    let [r, g, b] = parts.map(|p| (255.0 * (p / light).sqrt()) as u8);
+                    Color32::from_rgb(r, g, b)
+                } else {
+                    theme::DIM
+                };
+                self.led(painter, center, 1.0, color, light, false);
             }
             PartKind::Pushbutton(_) => {
                 self.leads(painter, item);

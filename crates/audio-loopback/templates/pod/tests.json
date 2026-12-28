@@ -1,0 +1,55 @@
+{
+  "tests": [
+    {
+      "name": "knob 1 halfway lets half of the level through",
+      "input": { "sine": { "hz": 440, "level": 0.5 } },
+      "controls": { "RV1": 0.5, "RV2": 1 },
+      "checks": [{ "measure": "peak_db", "from": 0.3, "min": -13, "max": -11 }]
+    },
+    {
+      "name": "knob 2 takes the brightness away",
+      "input": { "sine": { "hz": 4000, "level": 0.5 } },
+      "controls": { "RV1": 1, "RV2": 0 },
+      "checks": [{ "measure": "peak_db", "from": 0.3, "max": -40 }]
+    },
+    {
+      "name": "button 2 brings it back",
+      "input": { "sine": { "hz": 4000, "level": 0.5 } },
+      "controls": { "RV1": 1, "RV2": 0, "SW2": 1 },
+      "checks": [{ "measure": "peak_db", "from": 0.3, "min": -9 }]
+    },
+    {
+      "name": "button 1 plays a tone",
+      "controls": { "RV2": 0.8, "SW1": 1 },
+      "checks": [
+        { "measure": "frequency", "from": 0.2, "min": 218, "max": 222 },
+        { "measure": "led_ma", "name": "LED2.green", "from": 0.2, "min": 0.05 }
+      ]
+    },
+    {
+      "name": "LED 1 starts red",
+      "checks": [
+        { "measure": "led_ma", "name": "LED1.red", "from": 0.2, "min": 1 },
+        { "measure": "led_ma", "name": "LED1.green", "from": 0.2, "max": 0.01 },
+        { "measure": "led_ma", "name": "LED1.blue", "from": 0.2, "max": 0.01 }
+      ]
+    },
+    {
+      "name": "two steps of the encoder make it green",
+      "automation": { "ENC": { "ramp": { "from": 0, "to": 2, "start": 0.1, "duration": 0.2 } } },
+      "checks": [
+        { "measure": "led_ma", "name": "LED1.red", "from": 0.5, "max": 0.01 },
+        { "measure": "led_ma", "name": "LED1.green", "from": 0.5, "min": 0.3 }
+      ]
+    },
+    {
+      "name": "pressing it makes it white",
+      "controls": { "ENC.switch": 1 },
+      "checks": [
+        { "measure": "led_ma", "name": "LED1.red", "from": 0.2, "min": 1 },
+        { "measure": "led_ma", "name": "LED1.green", "from": 0.2, "min": 0.3 },
+        { "measure": "led_ma", "name": "LED1.blue", "from": 0.2, "min": 0.3 }
+      ]
+    }
+  ]
+}

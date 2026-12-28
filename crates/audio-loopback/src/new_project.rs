@@ -5,6 +5,15 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+/// What the Daisy sits on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Carrier {
+    /// A breadboard, with parts of one's own.
+    Breadboard,
+    /// Electrosmith's Daisy Pod.
+    Pod,
+}
+
 /// What a new project starts with.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -14,6 +23,105 @@ pub enum Starter {
     Volume,
     /// Only the Daisy and its supply, with firmware that plays silence.
     Bare,
+    Tone,
+    Synth,
+    Delay,
+    Drums,
+    Looper,
+    Pod,
+    PodSynth,
+}
+
+/// The files of a starter, from its folder in `templates`.
+macro_rules! template {
+    ($program:literal) => {
+        template!($program, $program)
+    };
+    ($program:literal, $board:literal) => {
+        [
+            include_str!(concat!("../templates/", $program, "/main.cpp")),
+            include_str!(concat!("../templates/", $board, "/board.json")),
+            include_str!(concat!("../templates/", $program, "/tests.json")),
+        ]
+    };
+}
+
+impl Starter {
+    pub const ALL: [Self; 9] = [
+        Self::Volume,
+        Self::Bare,
+        Self::Tone,
+        Self::Synth,
+        Self::Delay,
+        Self::Drums,
+        Self::Looper,
+        Self::Pod,
+        Self::PodSynth,
+    ];
+
+    /// What it is called on the command line.
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Volume => "volume",
+            Self::Bare => "bare",
+            Self::Tone => "tone",
+            Self::Synth => "synth",
+            Self::Delay => "delay",
+            Self::Drums => "drums",
+            Self::Looper => "looper",
+            Self::Pod => "pod",
+            Self::PodSynth => "pod-synth",
+        }
+    }
+
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Volume => "Volume knob",
+            Self::Bare => "Bare board",
+            Self::Tone => "Tone",
+            Self::Synth | Self::PodSynth => "Synth",
+            Self::Delay => "Delay",
+            Self::Drums => "Drum machine",
+            Self::Looper => "Looper",
+            Self::Pod => "Tour of the Pod",
+        }
+    }
+
+    pub fn description(self) -> &'static str {
+        match self {
+            Self::Volume => "audio in and out, and a knob for the level",
+            Self::Bare => "only the Daisy and its power, and silence",
+            Self::Tone => "two knobs, and a button for the waveform",
+            Self::Synth => "four voices, played by MIDI, and three knobs",
+            Self::Delay => "echoes, with three knobs",
+            Self::Drums => "patterns to change in the code",
+            Self::Looper => "records up to a minute, with two buttons",
+            Self::Pod => "every knob, button and light does something",
+            Self::PodSynth => "played by MIDI or with the buttons",
+        }
+    }
+
+    pub fn carrier(self) -> Carrier {
+        match self {
+            Self::Pod | Self::PodSynth => Carrier::Pod,
+            _ => Carrier::Breadboard,
+        }
+    }
+
+    /// The firmware, its board and its tests.
+    fn files(self) -> [&'static str; 3] {
+        match self {
+            Self::Volume => template!("volume"),
+            Self::Bare => template!("bare"),
+            Self::Tone => template!("tone"),
+            Self::Synth => template!("synth"),
+            Self::Delay => template!("delay"),
+            Self::Drums => template!("drums"),
+            Self::Looper => template!("looper"),
+            Self::Pod => template!("pod"),
+            Self::PodSynth => template!("pod_synth", "pod"),
+        }
+    }
 }
 
 /// Which files a new project gets, besides the firmware and its board.
@@ -56,18 +164,7 @@ const USER_FOLDER: &str = r"%USERPROFILE%\";
 impl NewProject {
     /// Files that make up the project. None of them may exist already.
     fn files(&self) -> Vec<(&'static str, &'static str)> {
-        let [main, board, tests] = match self.starter {
-            Starter::Volume => [
-                include_str!("../templates/volume/main.cpp"),
-                include_str!("../templates/volume/board.json"),
-                include_str!("../templates/volume/tests.json"),
-            ],
-            Starter::Bare => [
-                include_str!("../templates/bare/main.cpp"),
-                include_str!("../templates/bare/board.json"),
-                include_str!("../templates/bare/tests.json"),
-            ],
-        };
+        let [main, board, tests] = self.starter.files();
         let config = include_str!("../templates/daisybench.json");
         let mut files = vec![
             ("main.cpp", main),
@@ -349,6 +446,17 @@ mod tests {
         };
         let dir = check(&bare, "bare");
         assert!(read(&dir.path().join("bare"), "board.json").contains("\"components\": []"));
+    }
+
+    #[test]
+    fn every_starter_works() {
+        for starter in Starter::ALL {
+            let options = NewProject {
+                starter,
+                ..Default::default()
+            };
+            check(&options, starter.id());
+        }
     }
 
     #[test]

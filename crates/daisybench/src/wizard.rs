@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use audio_loopback::{NewProject, Starter, name_problem};
+use audio_loopback::{Carrier, NewProject, Starter, name_problem};
 use eframe::egui::text::{CCursor, CCursorRange};
 use eframe::egui::{
     self, Align, Button, Context, Id, Key, Layout, Modal, RichText, TextEdit, Ui, vec2,
@@ -109,8 +109,10 @@ impl Wizard {
             };
             ui.label(RichText::new(text).color(color));
             ui.add_space(6.0);
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let size = vec2(90.0, 26.0);
+            let size = vec2(90.0, 26.0);
+            // Of a set height, so that the window shrinks when there are fewer starters.
+            let row = vec2(ui.available_width(), size.y);
+            ui.allocate_ui_with_layout(row, Layout::right_to_left(Align::Center), |ui| {
                 let create = Button::new("Create").min_size(size);
                 let create = ui.add_enabled(problem.is_none(), create);
                 let entered = problem.is_none() && ui.input(|i| i.key_pressed(Key::Enter));
@@ -185,22 +187,26 @@ impl Wizard {
     }
 
     fn starter(&mut self, ui: &mut Ui) {
+        let starter = &mut self.options.starter;
+        ui.label(RichText::new("Board").strong());
+        ui.horizontal(|ui| {
+            for (carrier, title, first) in [
+                (Carrier::Breadboard, "Daisy Seed", Starter::Volume),
+                (Carrier::Pod, "Daisy Pod", Starter::Pod),
+            ] {
+                let is_chosen = starter.carrier() == carrier;
+                if ui.radio(is_chosen, title).clicked() && !is_chosen {
+                    *starter = first;
+                }
+            }
+        });
+        ui.add_space(8.0);
         ui.label(RichText::new("Start with").strong());
-        for (starter, title, text) in [
-            (
-                Starter::Volume,
-                "Starter parts",
-                "audio in and out, and a volume knob that works",
-            ),
-            (
-                Starter::Bare,
-                "Bare board",
-                "only the Daisy and its power, and firmware that is silent",
-            ),
-        ] {
+        let carrier = starter.carrier();
+        for choice in Starter::ALL.into_iter().filter(|s| s.carrier() == carrier) {
             ui.horizontal(|ui| {
-                ui.radio_value(&mut self.options.starter, starter, title);
-                ui.label(RichText::new(text).color(theme::DIM));
+                ui.radio_value(starter, choice, choice.title());
+                ui.label(RichText::new(choice.description()).color(theme::DIM));
             });
         }
     }

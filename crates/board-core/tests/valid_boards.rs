@@ -162,6 +162,30 @@ fn led_drops_its_forward_voltage() {
     assert_near(volts(&bench, "LED", &[]), 2.0 + 1.3 / 1001.0);
 }
 
+/// With the common pin on either side, one colour at a time.
+#[test]
+fn an_rgb_led_is_three_leds_with_resistors() {
+    for (common, supply, driven) in [("anode", "3V3", "GND"), ("cathode", "GND", "3V3")] {
+        let bench = Bench::new()
+            .part(
+                "D1",
+                "rgb_led",
+                json!({ "common": common, "series_ohms": 1000 }),
+            )
+            .wire(supply, "D1.common")
+            .wire(driven, "D1.red")
+            .resistor("R1", 1_000.0)
+            .wire(driven, "R1.1")
+            .wire("GREEN", "R1.2 D1.green");
+        let report = bench.check();
+        assert!(!report.has_errors(), "{report}");
+        // The LED drops 2.8 V, and two equal resistors share the rest.
+        let expected = if common == "anode" { 0.25 } else { 3.05 };
+        let volts = volts(&bench, "GREEN", &[]);
+        assert!((volts - expected).abs() < 0.01, "{common}: {volts}");
+    }
+}
+
 #[test]
 fn reversed_led_does_not_conduct() {
     let bench = Bench::new()

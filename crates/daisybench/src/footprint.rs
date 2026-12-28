@@ -54,6 +54,10 @@ impl Footprint {
                 body: body(1.1, 1.1),
                 pins: vec![pin(-2.0, 0.0, LEFT), pin(2.0, 0.0, RIGHT)],
             },
+            PartKind::RgbLed(_) => Self {
+                body: body(2.5, 2.0),
+                pins: [-2.0, -1.0, 1.0, 2.0].map(|x| pin(x, 2.0, DOWN)).into(),
+            },
             PartKind::Pushbutton(_) => Self {
                 body: body(1.6, 1.6),
                 pins: vec![pin(-2.0, 0.0, LEFT), pin(2.0, 0.0, RIGHT)],
@@ -184,6 +188,7 @@ mod tests {
             PartKind::Pushbutton(Default::default()),
             PartKind::RotaryEncoder(Default::default()),
             PartKind::Led(Default::default()),
+            PartKind::RgbLed(Default::default()),
             PartKind::Ssd1306(Default::default()),
             PartKind::Ssd1306(Ssd1306 {
                 bus: DisplayBus::Spi,

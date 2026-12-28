@@ -6,8 +6,8 @@ use std::collections::{BTreeMap, VecDeque};
 use board_core::kicad::parse_quantity;
 use board_core::parts::{
     AudioJack, Capacitor, CvSource, DisplayBus, ExpressionPedal, Generic, GenericPin, I2cDevice,
-    JackDirection, Led, Potentiometer, Pushbutton, Resistor, RotaryEncoder, SpiDevice, Ssd1306,
-    Taper,
+    JackDirection, Led, LedCommon, Potentiometer, Pushbutton, Resistor, RgbLed, RotaryEncoder,
+    SpiDevice, Ssd1306, Taper,
 };
 use board_core::resolve::Owner;
 use board_core::{McuPinKind, PartKind, PinConfig, PinMode, PinRef, Pull};
@@ -96,6 +96,7 @@ fn catalog() -> Vec<(&'static str, Vec<PartKind>)> {
             "Indicators",
             vec![
                 PartKind::Led(Led::default()),
+                PartKind::RgbLed(RgbLed::default()),
                 PartKind::Ssd1306(Ssd1306::default()),
                 PartKind::Ssd1306(spi_display),
             ],
@@ -940,6 +941,14 @@ fn parameters(ui: &mut Ui, part: &mut PartKind) {
             }
             ui.end_row();
         }
+        PartKind::RgbLed(p) => {
+            let sides = [
+                (LedCommon::Anode, "Anode (+)"),
+                (LedCommon::Cathode, "Cathode (−)"),
+            ];
+            choice(ui, "Common pin", &mut p.common, &sides);
+            quantity(ui, "Built-in resistors", &mut p.series_ohms, "Ω");
+        }
         PartKind::Ssd1306(p) => {
             let buses = [(DisplayBus::I2c, "I2C"), (DisplayBus::Spi, "SPI")];
             choice(ui, "Bus", &mut p.bus, &buses);
@@ -1010,7 +1019,7 @@ mod tests {
                 document.add(part, at(0.0, 0.0));
             }
         }
-        assert_eq!(kinds.len(), 13, "all kinds of parts are offered");
+        assert_eq!(kinds.len(), 14, "all kinds of parts are offered");
         assert_eq!(document.findings().structure, []);
     }
 

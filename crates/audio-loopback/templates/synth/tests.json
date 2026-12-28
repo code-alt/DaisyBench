@@ -1,0 +1,39 @@
+{
+  "tests": [
+    {
+      "name": "it is silent until a key is pressed",
+      "checks": [{ "measure": "peak_db", "max": -90 }]
+    },
+    {
+      "name": "the key A plays 440 Hz",
+      "midi": [{ "at": 0.1, "bytes": [144, 69, 100] }],
+      "checks": [
+        { "measure": "frequency", "from": 0.3, "min": 438, "max": 442 },
+        { "measure": "peak_db", "from": 0.3, "min": -30, "max": -6 }
+      ]
+    },
+    {
+      "name": "it plays chords",
+      "midi": [
+        { "at": 0.1, "bytes": [144, 57, 100] },
+        { "at": 0.1, "bytes": [144, 64, 100] }
+      ],
+      "checks": [
+        { "measure": "tone_db", "hz": 220, "from": 0.4, "min": -35 },
+        { "measure": "tone_db", "hz": 329.6, "from": 0.4, "min": -35 }
+      ]
+    },
+    {
+      "name": "notes end when the key goes up",
+      "seconds": 2,
+      "controls": { "RV3": 0 },
+      "midi": [
+        { "at": 0.1, "bytes": [144, 69, 100] },
+        { "at": 0.5, "bytes": [128, 69, 0] },
+        { "at": 0.6, "bytes": [144, 60, 100] },
+        { "at": 0.9, "bytes": [144, 60, 0] }
+      ],
+      "checks": [{ "measure": "peak_db", "from": 1.5, "max": -70 }]
+    }
+  ]
+}

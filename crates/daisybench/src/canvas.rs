@@ -785,15 +785,14 @@ pub fn caption(document: &Document, owner: Owner) -> String {
             .flatten()
     });
     let label = labels.into_iter().next().unwrap_or_default();
-    // Its pins are called something like "Encoder A" and "Encoder B".
-    let is_encoder = matches!(
-        document.board().components[index].part,
-        PartKind::RotaryEncoder(_)
-    );
-    match label.strip_suffix(" A").or(label.strip_suffix(" B")) {
-        Some(common) if is_encoder => common.to_owned(),
-        _ => label,
-    }
+    // Several pins are called something like "Encoder A" and "Encoder B".
+    let endings: &[&str] = match document.board().components[index].part {
+        PartKind::RotaryEncoder(_) => &[" A", " B"],
+        PartKind::RgbLed(_) => &[" red", " green", " blue"],
+        _ => &[],
+    };
+    let common = endings.iter().find_map(|end| label.strip_suffix(end));
+    common.unwrap_or(&label).to_owned()
 }
 
 /// Writes 4700 as 4.7k and 0.0000001 as 100n.

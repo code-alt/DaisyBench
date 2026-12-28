@@ -1,0 +1,29 @@
+{
+  "tests": [
+    {
+      "name": "it plays right away",
+      "seconds": 2,
+      "checks": [
+        { "measure": "rms_db", "min": -40 },
+        { "measure": "led_ma", "name": "D1", "min": 0.5 }
+      ]
+    },
+    {
+      "name": "at 120 beats per minute, the second kick comes after half a second",
+      "controls": { "RV1": 0.5, "RV2": 0 },
+      "checks": [
+        { "measure": "peak_db", "from": 0.4, "to": 0.49, "max": -20 },
+        { "measure": "peak_db", "from": 0.5, "to": 0.6, "min": -10 }
+      ]
+    },
+    {
+      "name": "the button stops it",
+      "seconds": 4,
+      "automation": { "SW1": { "steps": { "values": [0, 1, 0], "every": 0.2 } } },
+      "checks": [
+        { "measure": "peak_db", "from": 3, "max": -60 },
+        { "measure": "led_ma", "name": "D1", "from": 3, "max": 0.01 }
+      ]
+    }
+  ]
+}

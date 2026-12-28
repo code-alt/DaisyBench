@@ -7,6 +7,13 @@ Write C++ for the Daisy Seed, try it on a virtual breadboard, and send it to the
 
 There is nothing else to install: the compilers, libDaisy and DaisySP are included. Windows may warn about the program because it is not signed; choose More info > Run anyway.
 
+New in 0.1.5:
+
+- File > New project can start with a tone, synth, delay, drum machine or looper. Each is a short program with comments, a wired board and tests, and works right away.
+- Daisy Pod: choose it for a new project, and its knobs, buttons, encoder, lights, MIDI input and audio jacks are there and wired. Programs that use `daisy_pod.h` work, such as ten of Electrosmith's twelve examples for the Pod. This follows Electrosmith's schematic and code, and has not been compared with a real Pod.
+- RGB LEDs can be added to any board.
+- LEDs that a program dims by switching them quickly no longer flicker on the screen.
+
 New in 0.1.4:
 
 - When your program crashes in the simulation, DaisyBench names the line of your code, such as "crashed: integer division by zero at main.cpp, line 42". Click it on the Problems tab to go there. This also works for crashes inside DaisySP: you get the line that called it.

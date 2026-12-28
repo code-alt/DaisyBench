@@ -34,6 +34,7 @@ function Copy-Files($from, $to, $files) {
 $libDaisy = @(
     'LICENSE'
     'src/daisy_core.h', 'src/daisy_seed.h', 'src/daisy_seed.cpp', 'src/version.h'
+    'src/daisy_pod.h', 'src/daisy_pod.cpp'
     'src/per/adc.h', 'src/per/dac.h', 'src/per/gpio.h', 'src/per/i2c.h', 'src/per/pwm.h'
     'src/per/qspi.h', 'src/per/rng.h', 'src/per/sai.h', 'src/per/sdmmc.h', 'src/per/spi.h'
     'src/per/tim.h'
@@ -82,6 +83,14 @@ try {
     $fixed = $text -replace '(Use daisy::Pin instead"\)\]\] typedef struct)\b', '$1 dsy_gpio_pin_t'
     if ($fixed -eq $text) { throw 'daisy_core.h has changed; check whether the fix is still needed' }
     [IO.File]::WriteAllText($core, $fixed)
+    # libDaisy gives D13 to the encoder's switch and then to the output of the serial port,
+    # which a Pod does not have. On the chip, the switch still wins when it is pressed.
+    $pod = Join-Path $here 'libDaisy/src/daisy_pod.cpp'
+    $text = [IO.File]::ReadAllText($pod)
+    $line = '    midi_config.transport_config.tx = Pin(); // D13 is the encoder''s; a Pod has no MIDI out'
+    $fixed = $text -replace '(MidiUartHandler::Config midi_config;)(\r?\n)', "`$1`$2$line`$2"
+    if ($fixed -eq $text) { throw 'daisy_pod.cpp has changed; check whether the fix is still needed' }
+    [IO.File]::WriteAllText($pod, $fixed)
 
     $source = Get-Source 'DaisySP' $DaisySPCommit 'DaisySP-LGPL'
     Remove-Item -Recurse -Force (Join-Path $here 'DaisySP') -ErrorAction SilentlyContinue
@@ -98,8 +107,9 @@ finally {
 # Third-party sources
 
 Copies made by `vendor.ps1`. Both are MIT licensed, apart from the parts below; see the
-LICENSE file in each directory. The only change is a name given to one struct in
-`daisy_core.h`, which C++20 requires.
+LICENSE file in each directory. There are two changes: a name given to one struct in
+`daisy_core.h`, which C++20 requires, and a line in `daisy_pod.cpp` that leaves D13 to the
+encoder.
 
 | Library | Commit |
 | --- | --- |

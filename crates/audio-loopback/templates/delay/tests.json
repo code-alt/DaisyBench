@@ -1,0 +1,33 @@
+{
+  "tests": [
+    {
+      "name": "the echo comes half a second later",
+      "input": { "impulse": { "at": 0.1, "level": 0.5 } },
+      "controls": { "RV1": 0.4961, "RV2": 0, "RV3": 1 },
+      "checks": [
+        { "measure": "peak_time", "from": 0.2, "min": 0.595, "max": 0.605 },
+        { "measure": "peak_db", "from": 0.2, "min": -15 }
+      ]
+    },
+    {
+      "name": "there is one echo without repeats",
+      "seconds": 2,
+      "input": { "impulse": { "at": 0.1, "level": 0.5 } },
+      "controls": { "RV1": 0.4961, "RV2": 0, "RV3": 1 },
+      "checks": [{ "measure": "peak_db", "from": 0.7, "max": -60 }]
+    },
+    {
+      "name": "repeats go on",
+      "seconds": 2,
+      "input": { "impulse": { "at": 0.1, "level": 0.5 } },
+      "controls": { "RV1": 0.4961, "RV2": 0.8, "RV3": 1 },
+      "checks": [{ "measure": "peak_db", "from": 0.9, "min": -30 }]
+    },
+    {
+      "name": "without the mix, only the input is heard",
+      "input": { "sine": { "hz": 1000, "level": 0.5 } },
+      "controls": { "RV3": 0 },
+      "checks": [{ "measure": "peak_db", "from": 0.2, "min": -6.1, "max": -5.9 }]
+    }
+  ]
+}
