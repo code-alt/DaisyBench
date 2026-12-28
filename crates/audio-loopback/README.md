@@ -154,8 +154,9 @@ and automation.
 - `prints` lists text the firmware must print, `sends_midi` messages it must send.
 
 Every test also fails on NaNs, infinities, denormals, clipping, heap use or
-waiting in the audio callback, SDRAM variables with constructors, crashes, and
-pins that the board and the firmware use differently. `"allow"` can list
+waiting in the audio callback, SDRAM variables with constructors, crashes, variables
+that the SD card cannot reach on a Daisy, and pins that the board and the firmware use
+differently. `"allow"` can list
 `clipping`, `denormals`, `allocation`, `blocking`, `early_sdram` and
 `pin_mismatch` to accept some of these.
 

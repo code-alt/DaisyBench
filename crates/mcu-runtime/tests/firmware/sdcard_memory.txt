@@ -1,0 +1,58 @@
+prepared
+open: 0, 0 done, at 0 of 3000, error 0
+whole sectors: 0, 1024 done, at 1024 of 3000, error 0
+a part: 1, 0 done, at 1024 of 3000, error 1
+after the mistake: 1, 0 done, at 1024 of 3000, error 1
+seek after it: 1, 0 done, at 1024 of 3000, error 1
+close: 0
+both: 1, 1024 done, at 1024 of 3000, error 1
+close: 0
+seek to a sector: 0, 0 done, at 1024 of 3000, error 0
+seek into a sector: 1, 0 done, at 1030 of 3000, error 1
+close: 0
+gets: nothing
+close: 0
+create: 0, 0 done, at 0 of 0, error 0
+a little: 0, 5 done, at 5 of 5, error 0
+sync: 1, 0 done, at 5 of 5, error 0
+close: 1
+close again: 1
+size of new: 0, 0
+whole sectors: 0, 1024 done, at 1024 of 1024, error 0
+synced: 0, 0 done, at 1024 of 1024, error 0
+and a part: 0, 1100 done, at 2124 of 2124, error 0
+past the part: 1, 436 done, at 2560 of 2560, error 1
+close: 1
+size of blocks: 0, 1024
+append: 1, 0 done, at 3000 of 3000, error 0
+append to whole sectors: 0, 0 done, at 1024 of 1024, error 0
+write: 0, 512 done, at 1536 of 1536, error 0
+close: 0
+size of even: 0, 1536
+over a part: 1, 0 done, at 0 of 3000, error 1
+close: 0
+puts: 10
+close: 1
+size of text: 0, 0
+truncate: 0, 0 done, at 512 of 512, error 0
+close: 0
+size of even: 0, 512
+small reads: 0, 511 done, at 511 of 3000, error 0
+up to a sector: 0, 512 done, at 1023 of 3000, error 0
+one byte more: 0, 1 done, at 1024 of 3000, error 0
+whole sectors: 1, 0 done, at 1024 of 3000, error 1
+close: 0
+small write: 0, 500 done, at 500 of 500, error 0
+a sector on the way: 1, 12 done, at 512 of 512, error 1
+close: 0
+size of part: 0, 512
+after a sync: 1, 412 done, at 1024 of 1024, error 1
+close: 0
+size of part: 0, 1024
+mount now: 1
+mount later: 0
+open: 1
+size of long: 1, -1
+mount a global one: 0
+size of long: 0, 3000
+done

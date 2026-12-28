@@ -407,6 +407,41 @@ void Objects()
     Stat("a.txt");
 }
 
+/** The size in the folder changes when a file is saved. */
+void Sizes()
+{
+    const auto list = [] {
+        f_opendir(&dir, "sizes");
+        while(f_readdir(&dir, &info) == FR_OK && info.fname[0])
+            hw.PrintLine("listed %s with %d", info.fname, static_cast<int>(info.fsize));
+        f_closedir(&dir);
+    };
+    UINT done;
+    f_mkdir("sizes");
+    Make("sizes/a.bin", 1000);
+    f_open(&file, "sizes/A.bin", FA_WRITE | FA_OPEN_APPEND);
+    f_write(&file, buffer, 700, &done);
+    Stat("sizes/a.bin");
+    list();
+    Say("sync", f_sync(&file));
+    Stat("sizes/a.bin");
+    list();
+    f_write(&file, buffer, 300, &done);
+    f_open(&other, "sizes/a.bin", FA_READ);
+    hw.PrintLine("opened again: %d bytes", static_cast<int>(f_size(&other)));
+    Say("close", f_close(&file));
+    Stat("sizes/a.bin");
+    list();
+    f_read(&other, buffer, sizeof(buffer), &done);
+    hw.PrintLine("read %d bytes", static_cast<int>(done));
+    Say("close", f_close(&other));
+    f_open(&file, "sizes/a.bin", FA_WRITE | FA_CREATE_ALWAYS);
+    Stat("sizes/a.bin");
+    f_write(&file, buffer, 10, &done);
+    f_close(&file);
+    Stat("sizes/a.bin");
+}
+
 int main()
 {
     hw.Init();
@@ -426,6 +461,7 @@ int main()
     Moving();
     Text();
     Objects();
+    Sizes();
     hw.PrintLine("done");
     hw.StartAudio([](AudioHandle::InputBuffer, AudioHandle::OutputBuffer, size_t) {});
     while(1)

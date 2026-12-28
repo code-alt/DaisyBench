@@ -38,6 +38,8 @@ constexpr double kAnswerUs = 200.0;
 constexpr double kEfficiency = 0.8;
 /** The part of FA_OPEN_APPEND that has no name in ff.h. */
 constexpr BYTE kSeekEnd = 0x20;
+/** In the flags of a FIL: its sector has data that is not on the card yet. */
+constexpr BYTE kDirty = 0x80;
 
 enum class Medium
 {
@@ -114,6 +116,30 @@ void Transfer(size_t sectors)
         daisybench::Busy(kAnswerUs + static_cast<double>(sectors) * kSectorSize / card.bytes_per_us);
 }
 
+/** Whether the card can exchange data with this memory, from `offset` on. If not, the transfer
+ *  fails, as on a Daisy, and the workbench hears why. */
+bool Reaches(const void* data, const char* what, size_t offset = 0)
+{
+    const char* const problem   = daisybench::CardProblem(static_cast<const BYTE*>(data) + offset);
+    const uintptr_t   start     = reinterpret_cast<uintptr_t>(data);
+    const char*       alignment = nullptr;
+    if(start % 4 != 0)
+        alignment = "at an address that is not a multiple of 4; add alignas(4) to arrays of bytes";
+    else if(offset % 4 != 0)
+        alignment = "for transfers that start at a position in the file that is not a multiple of 4";
+    if(!problem && !alignment)
+        return true;
+    char text[160];
+    std::snprintf(text,
+                  sizeof(text),
+                  "%s %s",
+                  what,
+                  problem ? problem : alignment);
+    daisybench::Report(DB_FAULT_CARD_MEMORY, text);
+    // At other addresses, a Daisy puts the data in the wrong place without an error.
+    return !problem;
+}
+
 bool Reject()
 {
     return daisybench::RejectInAudioCallback("SD card access");
@@ -181,6 +207,8 @@ FRESULT Start(Volume& volume)
     const uint32_t size     = host->sd_card(host->context, folder.data(), capacity);
     if(size == 0)
         return FR_NOT_READY;
+    if(!Reaches(volume.fs->win, "a FatFSInterface or FATFS"))
+        return FR_DISK_ERR;
     volume.root = ToWide(CP_UTF8, folder.data(), size);
     volume.current.clear();
 
@@ -247,6 +275,38 @@ FRESULT TakeName(const TCHAR*& path, std::wstring& name, bool& is_last)
     return FR_OK;
 }
 
+bool IsSame(const std::wstring& a, const std::wstring& b)
+{
+    return CompareStringOrdinal(a.c_str(), -1, b.c_str(), -1, TRUE) == CSTR_EQUAL;
+}
+
+const CardFile* FindOpen(const std::wstring& path)
+{
+    for(const CardFile& file : card.files)
+        if(file.IsOpen() && IsSame(file.path, path))
+            return &file;
+    return nullptr;
+}
+
+/** Writes the size of a file to its folder on the card. */
+void SaveSize(const std::wstring& path, FSIZE_t size)
+{
+    for(CardFile& file : card.files)
+        if(file.IsOpen() && IsSame(file.path, path))
+            file.saved_size = size;
+}
+
+/** For open files, the size in the folder is the one that was saved last. Windows has none
+ *  that can be relied on. */
+void UseSavedSize(const std::wstring& path, WIN32_FIND_DATAW& entry)
+{
+    if(const CardFile* file = FindOpen(path))
+    {
+        entry.nFileSizeHigh = 0;
+        entry.nFileSizeLow  = file->saved_size;
+    }
+}
+
 /** Looks a file or folder up. */
 bool Describe(const std::wstring& path, WIN32_FIND_DATAW& entry)
 {
@@ -254,6 +314,7 @@ bool Describe(const std::wstring& path, WIN32_FIND_DATAW& entry)
     if(search == INVALID_HANDLE_VALUE)
         return false;
     FindClose(search);
+    UseSavedSize(path, entry);
     return true;
 }
 
@@ -309,14 +370,15 @@ bool IsMounted(const _FDID& object)
     return std::any_of(card.volumes.begin(), card.volumes.end(), has_it);
 }
 
-FRESULT FindFile(FIL* fp, CardFile*& file)
+/** After a failed transfer, a file can only be closed. */
+FRESULT FindFile(FIL* fp, CardFile*& file, bool is_closing = false)
 {
     if(Reject())
         return FR_DISK_ERR;
     if(!fp || !IsMounted(fp->obj) || fp->dir_sect >= kMostFiles || !card.files[fp->dir_sect].IsOpen())
         return FR_INVALID_OBJECT;
     file = &card.files[fp->dir_sect];
-    return static_cast<FRESULT>(fp->err);
+    return is_closing ? FR_OK : static_cast<FRESULT>(fp->err);
 }
 
 FRESULT Fail(FIL* fp)
@@ -325,19 +387,115 @@ FRESULT Fail(FIL* fp)
     return FR_DISK_ERR;
 }
 
-/** Moves on by `size` bytes that were read or written. FatFs keeps the last sector, so that
- *  small steps do not go to the card each time. */
-void Advance(FIL* fp, DWORD size)
+// The next three do what FatFs does with the one sector that it keeps in each FIL, so that
+// small steps do not go to the card each time. They count the sectors that do, and return
+// false if a transfer fails. Sectors have numbers from one on, as zero means none.
+
+/** Writes that sector if there is something new in it. */
+bool Flush(FIL* fp, size_t& sectors)
 {
-    if(size == 0)
-        return;
-    // Sectors count from one, as zero means none.
-    const DWORD first   = fp->fptr / kSectorSize + 1;
-    const DWORD last    = (fp->fptr + size - 1) / kSectorSize + 1;
-    const DWORD sectors = last - first + (first == fp->sect ? 0 : 1);
-    fp->fptr += size;
-    fp->sect = last;
+    if(!(fp->flag & kDirty))
+        return true;
+    if(!Reaches(fp->buf, "a file (FIL)"))
+        return false;
+    fp->flag &= ~kDirty;
+    sectors++;
+    return true;
+}
+
+/** Fetches the sector at the current position, unless that is the start of one. */
+bool Load(FIL* fp, size_t& sectors)
+{
+    const DWORD sector = fp->fptr / kSectorSize + 1;
+    if(fp->fptr % kSectorSize == 0 || fp->sect == sector)
+        return true;
+    if(!Flush(fp, sectors) || !Reaches(fp->buf, "a file (FIL)"))
+        return false;
+    fp->sect = sector;
+    sectors++;
+    return true;
+}
+
+/** Goes through `size` bytes from the current position on, and counts them in `done`. Whole
+ *  sectors go directly between the card and `data`, unless that is null. */
+bool Pass(FIL* fp, const void* data, DWORD size, bool writes, DWORD& done, size_t& sectors)
+{
+    while(done < size)
+    {
+        const FSIZE_t at   = fp->fptr + done;
+        const DWORD   rest = kSectorSize - at % kSectorSize;
+        if(rest == kSectorSize)
+        {
+            const DWORD sector = at / kSectorSize + 1;
+            const DWORD whole  = data ? (size - done) / kSectorSize : 0;
+            if((writes || (whole == 0 && fp->sect != sector)) && !Flush(fp, sectors))
+                return false;
+            if(whole > 0)
+            {
+                if(!Reaches(data, "a buffer", done))
+                    return false;
+                sectors += whole;
+                done += whole * kSectorSize;
+                continue;
+            }
+            if(fp->sect != sector && (!writes || at < fp->obj.objsize))
+            {
+                if(!Reaches(fp->buf, "a file (FIL)"))
+                    return false;
+                sectors++;
+            }
+            fp->sect = sector;
+        }
+        done += std::min(rest, size - done);
+        if(writes)
+            fp->flag |= kDirty;
+    }
+    return true;
+}
+
+/** f_write, where `is_direct` is false for text, which goes through the FIL. */
+FRESULT Write(FIL* fp, const void* data, UINT size, UINT& written, bool is_direct)
+{
+    written = 0;
+    CardFile*     file;
+    const FRESULT result = FindFile(fp, file);
+    if(result != FR_OK)
+        return result;
+    if(!(fp->flag & FA_WRITE))
+        return FR_DENIED;
+    size               = std::min<DWORD>(size, kLargestFile - fp->fptr);
+    DWORD      done    = 0;
+    DWORD      stored  = 0;
+    size_t     sectors = 0;
+    const bool is_done = Pass(fp, is_direct ? data : nullptr, size, true, done, sectors);
+    OVERLAPPED place{};
+    place.Offset = fp->fptr;
+    if(done > 0 && (!WriteFile(file->handle, data, done, &stored, &place) || stored != done))
+        return Fail(fp);
+    written = done;
+    fp->fptr += done;
+    fp->obj.objsize = std::max(fp->obj.objsize, fp->fptr);
+    if(!is_done)
+        return Fail(fp);
+    file->is_changed = true;
     Transfer(sectors);
+    return FR_OK;
+}
+
+/** Whoever forgets a file loses what was not saved, as when a Daisy is switched off. */
+void Forget(CardFile& file)
+{
+    LARGE_INTEGER size;
+    if(file.IsOpen() && file.is_changed && GetFileSizeEx(file.handle, &size)
+       && size.QuadPart > file.saved_size && file.Resize(file.saved_size))
+    {
+        const std::string text = "SD card: " + ToOem(file.path.c_str() + file.path.rfind(L'\\') + 1)
+                                 + " was never closed. What was written since the last f_sync is"
+                                   " lost, as on a real card.\n";
+        const db_host_api* host = daisybench::host;
+        host->log(host->context, text.data(), static_cast<uint32_t>(text.size()));
+    }
+    file.Close();
 }
 
 void Convert(const WIN32_FIND_DATAW& entry, FILINFO& info)
@@ -362,8 +520,10 @@ std::vector<WIN32_FIND_DATAW> List(const std::wstring& folder)
         return entries;
     do
     {
-        if(std::wcscmp(entry.cFileName, L".") != 0 && std::wcscmp(entry.cFileName, L"..") != 0)
-            entries.push_back(entry);
+        if(std::wcscmp(entry.cFileName, L".") == 0 || std::wcscmp(entry.cFileName, L"..") == 0)
+            continue;
+        UseSavedSize(folder + L"\\" + entry.cFileName, entry);
+        entries.push_back(entry);
     } while(FindNextFileW(search, &entry));
     FindClose(search);
     return entries;
@@ -391,7 +551,7 @@ class Writer
     {
         UINT       done = 0;
         const UINT size = static_cast<UINT>(buffer_.size());
-        if(f_write(fp_, buffer_.data(), size, &done) != FR_OK || done != size)
+        if(Write(fp_, buffer_.data(), size, done, false) != FR_OK || done != size)
             return EOF;
         return static_cast<int>(size);
     }
@@ -402,22 +562,10 @@ class Writer
 };
 } // namespace
 
-/** What was not saved is lost, as when a Daisy is switched off. */
 void daisybench::RemoveCard()
 {
     for(CardFile& file : card.files)
-    {
-        LARGE_INTEGER size;
-        if(file.IsOpen() && file.is_changed && GetFileSizeEx(file.handle, &size)
-           && size.QuadPart > file.saved_size && file.Resize(file.saved_size))
-        {
-            const std::string text = "SD card: " + ToOem(file.path.c_str() + file.path.rfind(L'\\') + 1)
-                                     + " was still open at the end. What was written since the last"
-                                       " f_sync is lost, as on a real card.\n";
-            host->log(host->context, text.data(), static_cast<uint32_t>(text.size()));
-        }
-        file.Close();
-    }
+        Forget(file);
 }
 
 SdmmcHandler::Result SdmmcHandler::Init(const Config& config)
@@ -552,7 +700,7 @@ FRESULT f_open(FIL* fp, const TCHAR* path, BYTE mode)
         // Whoever uses an object again without closing it has forgotten the old file.
         for(CardFile& old : card.files)
             if(old.owner == fp)
-                old.Close();
+                Forget(old);
         file = std::find_if(card.files.data(), end, [](const CardFile& f) { return !f.IsOpen(); });
         if(file == end)
             result = FR_TOO_MANY_OPEN_FILES;
@@ -577,10 +725,13 @@ FRESULT f_open(FIL* fp, const TCHAR* path, BYTE mode)
 
     LARGE_INTEGER size{};
     GetFileSizeEx(file->handle, &size);
+    file->path.clear();
+    if(const CardFile* other = FindOpen(target.path); other && !is_new)
+        size.QuadPart = other->saved_size;
     file->owner      = fp;
     file->path       = target.path;
-    file->saved_size = static_cast<FSIZE_t>(std::min<LONGLONG>(size.QuadPart, kLargestFile));
     file->is_changed = is_new;
+    SaveSize(file->path, static_cast<FSIZE_t>(std::min<LONGLONG>(size.QuadPart, kLargestFile)));
 
     *fp             = {};
     fp->obj.fs      = target.volume->fs;
@@ -590,35 +741,58 @@ FRESULT f_open(FIL* fp, const TCHAR* path, BYTE mode)
     fp->obj.objsize = file->saved_size;
     fp->flag        = mode & (FA_READ | FA_WRITE);
     fp->dir_sect    = static_cast<DWORD>(file - card.files.data());
+    size_t sectors  = target.names.size();
     if(mode & kSeekEnd)
         fp->fptr = fp->obj.objsize;
-    Transfer(target.names.size());
+    if(!Load(fp, sectors))
+    {
+        file->Close();
+        fp->obj.fs = nullptr;
+        return FR_DISK_ERR;
+    }
+    Transfer(sectors);
     return FR_OK;
 }
 
 FRESULT f_sync(FIL* fp)
 {
     CardFile*     file;
-    const FRESULT result = FindFile(fp, file);
+    const FRESULT result = FindFile(fp, file, true);
     if(result != FR_OK || !file->is_changed)
         return result;
+    size_t sectors = 2;
+    if(!Flush(fp, sectors))
+        return FR_DISK_ERR;
     file->is_changed = false;
-    file->saved_size = fp->obj.objsize;
-    Transfer(2);
+    SaveSize(file->path, fp->obj.objsize);
+    Transfer(sectors);
     return FR_OK;
 }
 
 FRESULT f_close(FIL* fp)
 {
     CardFile*     file;
-    const FRESULT result = FindFile(fp, file);
+    const FRESULT result = FindFile(fp, file, true);
     if(result != FR_OK)
         return result;
-    const bool is_changed = file->is_changed;
+    size_t sectors = 0;
+    if(file->is_changed)
+    {
+        // If this fails, the file stays open.
+        if(!Flush(fp, sectors))
+            return FR_DISK_ERR;
+        SaveSize(file->path, fp->obj.objsize);
+        sectors += 2;
+    }
+    else if(fp->err)
+    {
+        // The card has not been told about what came before the mistake.
+        file->Resize(file->saved_size);
+    }
     file->Close();
     file->owner = nullptr;
     fp->obj.fs  = nullptr;
-    Transfer(is_changed ? 2 : 0);
+    Transfer(sectors);
     return FR_OK;
 }
 
@@ -631,38 +805,27 @@ FRESULT f_read(FIL* fp, void* buff, UINT btr, UINT* br)
         return result;
     if(!(fp->flag & FA_READ))
         return FR_DENIED;
-    const DWORD size = std::min<DWORD>(btr, fp->obj.objsize - fp->fptr);
+    const DWORD size    = std::min<DWORD>(btr, fp->obj.objsize - fp->fptr);
+    DWORD       done    = 0;
+    DWORD       found   = 0;
+    size_t      sectors = 0;
+    const bool  is_done = Pass(fp, buff, size, false, done, sectors);
     OVERLAPPED  place{};
     place.Offset = fp->fptr;
-    DWORD done   = 0;
-    if(size > 0 && !ReadFile(file->handle, buff, size, &done, &place)
+    if(done > 0 && !ReadFile(file->handle, buff, done, &found, &place)
        && GetLastError() != ERROR_HANDLE_EOF)
         return Fail(fp);
-    *br = done;
-    Advance(fp, done);
+    *br = found;
+    fp->fptr += found;
+    if(!is_done)
+        return Fail(fp);
+    Transfer(sectors);
     return FR_OK;
 }
 
 FRESULT f_write(FIL* fp, const void* buff, UINT btw, UINT* bw)
 {
-    *bw = 0;
-    CardFile*     file;
-    const FRESULT result = FindFile(fp, file);
-    if(result != FR_OK)
-        return result;
-    if(!(fp->flag & FA_WRITE))
-        return FR_DENIED;
-    const DWORD size = std::min<DWORD>(btw, kLargestFile - fp->fptr);
-    OVERLAPPED  place{};
-    place.Offset = fp->fptr;
-    DWORD done   = 0;
-    if(size > 0 && (!WriteFile(file->handle, buff, size, &done, &place) || done != size))
-        return Fail(fp);
-    *bw              = done;
-    file->is_changed = true;
-    fp->obj.objsize  = std::max(fp->obj.objsize, fp->fptr + done);
-    Advance(fp, done);
-    return FR_OK;
+    return Write(fp, buff, btw, *bw, true);
 }
 
 FRESULT f_lseek(FIL* fp, FSIZE_t ofs)
@@ -697,12 +860,11 @@ FRESULT f_lseek(FIL* fp, FSIZE_t ofs)
         fp->obj.objsize  = ofs;
         file->is_changed = true;
     }
-    fp->fptr           = std::min(ofs, fp->obj.objsize);
-    const DWORD sector = fp->fptr / kSectorSize + 1;
-    const bool  loads  = fp->fptr % kSectorSize != 0 && sector != fp->sect;
-    if(loads)
-        fp->sect = sector;
-    Transfer(loads ? 1 : 0);
+    fp->fptr       = std::min(ofs, fp->obj.objsize);
+    size_t sectors = 0;
+    if(!Load(fp, sectors))
+        return Fail(fp);
+    Transfer(sectors);
     return FR_OK;
 }
 
@@ -720,7 +882,10 @@ FRESULT f_truncate(FIL* fp)
         return Fail(fp);
     fp->obj.objsize  = fp->fptr;
     file->is_changed = true;
-    Transfer(1);
+    size_t sectors   = 1;
+    if(!Flush(fp, sectors))
+        return Fail(fp);
+    Transfer(sectors);
     return FR_OK;
 }
 

@@ -241,6 +241,9 @@ impl Toolchain {
         flags.extend(include_flags(include, &project.include_dirs()));
         let defines = project.config().defines.iter().map(String::as_str);
         let defines = defines.chain(Extras::of(project).define(project));
+        // On a Daisy, this moves variables to memory that the SD card does not reach.
+        let is_boot_sram = project.make_option("APP_TYPE").as_deref() == Some("BOOT_SRAM");
+        let defines = defines.chain(is_boot_sram.then_some("DAISYBENCH_BOOT_SRAM"));
         flags.extend(defines.map(|d| format!("{define}{d}")));
         let compiled = self.compile(&build.directory, &flags, &project.sources())?;
         build.warnings = compiled.diagnostics;

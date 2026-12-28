@@ -506,7 +506,7 @@ impl TestCase {
             let allowed = match fault.kind {
                 FaultKind::Allocation => allowed(Allowance::Allocation),
                 FaultKind::Blocking => allowed(Allowance::Blocking),
-                FaultKind::Crash => false,
+                FaultKind::Crash | FaultKind::CardMemory => false,
                 FaultKind::EarlySdram => allowed(Allowance::EarlySdram),
             };
             if !allowed {

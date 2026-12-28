@@ -59,14 +59,17 @@ pub enum FaultKind {
     Crash = 2,
     /// Something in SDRAM was set before `hw.Init()` made that memory usable.
     EarlySdram = 3,
+    /// The SD card was used with memory that it does not reach on hardware.
+    CardMemory = 4,
 }
 
 impl FaultKind {
-    pub const ALL: [FaultKind; 4] = [
+    pub const ALL: [FaultKind; 5] = [
         Self::Allocation,
         Self::Blocking,
         Self::Crash,
         Self::EarlySdram,
+        Self::CardMemory,
     ];
 }
 
@@ -95,15 +98,19 @@ impl std::fmt::Display for Fault {
                 "{first} wrote to SDRAM, which does not work before hw.Init(); \
                  set up DSY_SDRAM_BSS variables in main instead"
             ),
+            FaultKind::CardMemory => write!(f, "on a Daisy, the SD card cannot use {first}"),
         }
     }
 }
+
+/// The longest description of a fault, in bytes.
+const FAULT_TEXT: usize = 160;
 
 /// Written from the audio thread, so a message is copied without allocating.
 #[derive(Debug)]
 struct FaultCell {
     count: AtomicU32,
-    text: [AtomicU8; 64],
+    text: [AtomicU8; FAULT_TEXT],
     text_ready: AtomicBool,
 }
 
@@ -723,7 +730,7 @@ mod tests {
     #[test]
     fn long_fault_messages_are_cut_off() {
         let cell = FaultCell::new();
-        cell.record(&[b'x'; 100]);
-        assert_eq!(cell.read(FaultKind::Crash).unwrap().first.len(), 64);
+        cell.record(&[b'x'; FAULT_TEXT + 10]);
+        assert_eq!(cell.read(FaultKind::Crash).unwrap().first.len(), FAULT_TEXT);
     }
 }

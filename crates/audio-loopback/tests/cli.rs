@@ -432,7 +432,7 @@ fn the_sd_card_can_be_inspected() {
         assert_eq!(report["sd_card"]["files"], expected);
         let printed = report["printed"].as_array().unwrap();
         let last = printed.last().unwrap().as_str().unwrap();
-        assert!(last.contains("open.txt was still open"), "{last}");
+        assert!(last.contains("open.txt was never closed"), "{last}");
         let after = Path::new(report["sd_card"]["saved"].as_str().unwrap());
         assert_eq!(after, dir.path().join("sdcard-after"));
         let text = fs::read_to_string(after.join("logs/count.txt")).unwrap();
@@ -451,6 +451,56 @@ fn the_sd_card_can_be_inspected() {
     assert_eq!(output.status.code(), Some(1), "{text}");
     let problem = "D1: gpio_in with pull-up on the board but for the SD card in the firmware";
     assert!(text.contains(problem), "{text}");
+}
+
+#[test]
+fn memory_that_the_card_cannot_reach_fails_tests() {
+    let dir = project("0.0f");
+    let source = r#"
+#include "daisy_seed.h"
+#include "fatfs.h"
+using namespace daisy;
+DaisySeed hw;
+SdmmcHandler sd;
+FatFSInterface fsi;
+int main()
+{
+    hw.Init();
+    SdmmcHandler::Config config;
+    config.Defaults();
+    sd.Init(config);
+    fsi.Init(FatFSInterface::Config::MEDIA_SD);
+    f_mount(&fsi.GetSDFileSystem(), "/", 1);
+    FIL file;
+    f_open(&file, "new.txt", FA_CREATE_ALWAYS | FA_WRITE);
+    f_puts("text", &file);
+    f_close(&file);
+    // Afterwards.
+    while(1)
+        System::Delay(1);
+}
+"#;
+    fs::write(dir.path().join("main.cpp"), source).unwrap();
+    let test = r#"{"baseline": false, "tests": [{"name": "runs"}]}"#;
+    fs::write(dir.path().join("tests.json"), test).unwrap();
+    let problem = "on a Daisy, the SD card cannot use a file (FIL) that is a local variable; \
+                   make it global or static";
+    for arguments in [&["."][..], &["inspect", "."]] {
+        let (output, text) = run(dir.path(), arguments);
+        assert_eq!(output.status.code(), Some(1), "{text}");
+        assert!(text.contains(problem), "{text}");
+    }
+
+    // A crash matters more.
+    let crash = source.replace(
+        "// Afterwards.",
+        "*static_cast<volatile int*>(nullptr) = 1;",
+    );
+    fs::write(dir.path().join("main.cpp"), crash).unwrap();
+    let (output, text) = run(dir.path(), &["."]);
+    assert_ne!(output.status.code(), Some(0), "{text}");
+    assert!(text.contains("crashed before starting its audio"), "{text}");
+    assert!(!text.contains("SD card"), "{text}");
 }
 
 #[test]

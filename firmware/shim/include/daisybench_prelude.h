@@ -76,4 +76,10 @@ inline void srandom(unsigned seed)
 // Instructions for the Daisy's processor. Ones that calculate something, and so have
 // operands, are left for the compiler to refuse.
 #define asm(code) daisybench_assembly(code)
+
+#ifdef DAISYBENCH_BOOT_SRAM
+// From APP_TYPE in the project's Makefile. It moves variables to other memory.
+bool daisybench_boot_sram();
+inline const bool daisybench_is_boot_sram = daisybench_boot_sram();
+#endif
 #endif

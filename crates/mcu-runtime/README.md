@@ -43,7 +43,12 @@ runs in between. Results are then the same to the last bit in every run.
 `firmware/shim/src/sdcard.cpp` has the functions of FatFs, on a folder of this PC.
 `tests/firmware/sdcard.cpp` tries all of them, and `sdcard.txt` next to it is what the
 program printed with the FatFs of libDaisy, on a disk in memory. The simulation has to
-print the same.
+print the same. `sdcard_memory.txt` was made in the same way, on a disk that fails for
+addresses on the stack.
+
+The DMA of the SD card does not reach all of the Daisy's memory. `CardProblem` in
+`firmware/shim/src/core.cpp` tells which address would be out of its reach, from the
+section of the DLL, the stack and the `APP_TYPE` in the project's Makefile.
 
 ## Real-time safety
 

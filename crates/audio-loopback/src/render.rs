@@ -6,8 +6,8 @@ use std::time::{Duration, Instant};
 use board_core::resolve::Owner;
 use board_core::{PinMode, Pull, ValidatedBoard};
 use mcu_runtime::{
-    AudioFormat, ClockMode, Fault, LoadError, LogSource, MainState, McuIo, MidiPort, PinMismatch,
-    PinUse, Project, compare_pins, start,
+    AudioFormat, ClockMode, Fault, FaultKind, LoadError, LogSource, MainState, McuIo, MidiPort,
+    PinMismatch, PinUse, Project, compare_pins, start,
 };
 use sim_devices::{Automation, Panel, Workbench};
 
@@ -169,11 +169,10 @@ fn run(
     if !wait_for_audio {
         main_loop.run_until(0);
     } else if !main_loop.run_until_audio(STARTUP_LIMIT_US, || bench.step(STEP_US as f64)) {
-        return match main_loop.faults().pop() {
-            Some(fault) if main_loop.state() == MainState::Crashed => {
-                Err(RenderError::CrashedEarly(fault.first))
-            }
-            _ => Ok(None),
+        let mut faults = main_loop.faults().into_iter();
+        return match faults.find(|f| f.kind == FaultKind::Crash) {
+            Some(fault) => Err(RenderError::CrashedEarly(fault.first)),
+            None => Ok(None),
         };
     }
 

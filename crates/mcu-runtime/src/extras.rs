@@ -77,7 +77,7 @@ impl Extras {
             line.starts_with('#') && line.contains("include") && line.contains(LGPL_HEADER)
         });
         let is_used = || LGPL_CLASSES.iter().any(|name| uses(&code, name));
-        let chosen = project.makefile().and_then(|text| option_in(&text));
+        let chosen = project.make_option(LGPL_OPTION).map(|value| value == "1");
         Self {
             lgpl: chosen.unwrap_or_else(|| is_defined || includes_all || is_used()),
             fatfs: code.iter().flatten().any(|t| FATFS_NAMES.contains(t)),
@@ -90,16 +90,6 @@ impl Extras {
         let is_defined = defines.iter().any(|d| d.starts_with(LGPL_OPTION));
         (self.lgpl && !is_defined).then_some(LGPL_OPTION)
     }
-}
-
-/// What a Makefile sets `USE_DAISYSP_LGPL` to.
-fn option_in(makefile: &str) -> Option<bool> {
-    let mut values = makefile.lines().filter_map(|line| {
-        let rest = line.trim_start().strip_prefix(LGPL_OPTION)?.trim_start();
-        let value = rest.trim_start_matches([':', '?']).strip_prefix('=')?;
-        Some(value.split('#').next().unwrap_or_default().trim() == "1")
-    });
-    values.next_back()
 }
 
 /// Whether a class of DaisySP-LGPL is used by its name, which something in the project

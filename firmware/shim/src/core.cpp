@@ -281,20 +281,62 @@ void ReleaseAligned(void* block)
 }
 } // namespace
 
+namespace
+{
+/** Set by projects with APP_TYPE = BOOT_SRAM. */
+bool is_boot_sram = false;
+
+/** The start of this DLL, where Windows expects a list of its sections. */
+char* Module()
+{
+    return reinterpret_cast<char*>(&__ImageBase);
+}
+
+std::span<const IMAGE_SECTION_HEADER> Sections()
+{
+    const auto* headers = reinterpret_cast<const IMAGE_NT_HEADERS*>(Module() + __ImageBase.e_lfanew);
+    return {IMAGE_FIRST_SECTION(headers), headers->FileHeader.NumberOfSections};
+}
+
+bool HasName(const IMAGE_SECTION_HEADER& section, const char* start)
+{
+    return std::strncmp(reinterpret_cast<const char*>(section.Name), start, std::strlen(start)) == 0;
+}
+} // namespace
+
 std::span<uint32_t> SdramMemory()
 {
-    // The start of this DLL, where Windows expects a list of its sections.
-    char* const module   = reinterpret_cast<char*>(&__ImageBase);
-    const auto* headers  = reinterpret_cast<const IMAGE_NT_HEADERS*>(module + __ImageBase.e_lfanew);
-    const auto* sections = IMAGE_FIRST_SECTION(headers);
-    for(WORD i = 0; i < headers->FileHeader.NumberOfSections; i++)
-    {
-        const auto& section = sections[i];
-        if(std::strncmp(reinterpret_cast<const char*>(section.Name), ".sdram", sizeof(section.Name)) == 0)
-            return {reinterpret_cast<uint32_t*>(module + section.VirtualAddress),
+    for(const auto& section : Sections())
+        if(HasName(section, ".sdram"))
+            return {reinterpret_cast<uint32_t*>(Module() + section.VirtualAddress),
                     section.Misc.VirtualSize / sizeof(uint32_t)};
-    }
     return {};
+}
+
+// See the linker scripts of libDaisy and the table "Bus-master-to-bus-slave interconnect" in
+// ST's RM0433.
+const char* CardProblem(const void* address)
+{
+    // Stacks grow down, so that the limit is the lower end.
+    const auto* const stack = reinterpret_cast<const NT_TIB*>(NtCurrentTeb());
+    if(address >= stack->StackLimit && address < stack->StackBase)
+        return "that is a local variable; make it global or static";
+
+    const auto offset = reinterpret_cast<ULONG_PTR>(address) - reinterpret_cast<ULONG_PTR>(Module());
+    for(const auto& section : Sections())
+    {
+        if(offset < section.VirtualAddress || offset - section.VirtualAddress >= section.Misc.VirtualSize)
+            continue;
+        if(HasName(section, ".sram1") || HasName(section, ".dtcm"))
+            return "in DMA_BUFFER_MEM_SECTION or DTCM_MEM_SECTION; leave that out";
+        const bool is_constant = !(section.Characteristics & IMAGE_SCN_MEM_WRITE);
+        if(is_constant || HasName(section, ".sdram") || !is_boot_sram)
+            return nullptr;
+        return "that is a global variable in a program with APP_TYPE = BOOT_SRAM; use BOOT_QSPI, "
+               "or DSY_SDRAM_BSS";
+    }
+    return is_boot_sram ? "from new or malloc in a program with APP_TYPE = BOOT_SRAM; use BOOT_QSPI"
+                        : nullptr;
 }
 
 } // namespace daisybench
@@ -325,6 +367,12 @@ void* daisybench_realloc(void* block, std::size_t size)
 {
     daisybench::NoteAllocation("realloc");
     return (realloc)(block, daisybench::WithSpare(size));
+}
+
+bool daisybench_boot_sram()
+{
+    daisybench::is_boot_sram = true;
+    return true;
 }
 
 void daisybench_assembly(const char* code)

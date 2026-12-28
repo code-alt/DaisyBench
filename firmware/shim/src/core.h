@@ -27,6 +27,10 @@ void WaitUntil(uint64_t time_us);
 /** Everything that is marked DSY_SDRAM_BSS. */
 std::span<uint32_t> SdramMemory();
 
+/** Why the DMA of the SD card cannot use this address on a Daisy, or null if it can. It
+ *  reaches the main memory, SDRAM and flash, but not the memory with the stack. */
+const char* CardProblem(const void* address);
+
 /** Accounts for time the CPU would spend waiting, e.g. for a bus transfer.
  *  Short waits add up until they are worth sleeping for. */
 void Busy(double us);

@@ -91,7 +91,9 @@ itself.
   after `hw.Init()`.
 - Smooth knob values, or the sound crackles when they move.
 - The project's folder `sdcard` is the SD card. It uses D1 to D6, so wire nothing to these.
-  Close files after writing. Tests work on a copy of the folder.
+  Close files after writing. Tests work on a copy of the folder. Every `FIL`,
+  `FatFSInterface` and buffer for it has to be global or `static`: on a Daisy, the card
+  does not reach local variables, and tests fail for that.
 - The firmware needs `System::Delay(1)` or similar in its main loop.
 - The PC is much faster than the Daisy. Passing tests do not show that the firmware
   is fast enough there, or that it fits; `daisybench-flash build` tells the latter.

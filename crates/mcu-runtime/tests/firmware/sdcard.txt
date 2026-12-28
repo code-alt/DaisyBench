@@ -526,4 +526,18 @@ unmount: 0
 open: 12
 mount: 0
 stat <a.txt>: <a.txt> 10 bytes
+make <sizes/a.bin>: 0 0 0, 1000 bytes
+stat <sizes/a.bin>: <a.bin> 1000 bytes
+listed a.bin with 1000
+sync: 0
+stat <sizes/a.bin>: <a.bin> 1700 bytes
+listed a.bin with 1700
+opened again: 1700 bytes
+close: 0
+stat <sizes/a.bin>: <a.bin> 2000 bytes
+listed a.bin with 2000
+read 1700 bytes
+close: 0
+stat <sizes/a.bin>: <a.bin> 0 bytes
+stat <sizes/a.bin>: <a.bin> 10 bytes
 done

@@ -40,6 +40,7 @@ daisybench-flash build . --json
 
 ## Do not
 
-- allocate memory, print, wait or use I2C and SPI in the audio callback
+- allocate memory, print, wait or use I2C, SPI and the SD card in the audio callback
+- use local variables with the SD card (`FIL`, `FatFSInterface`, buffers); make them global
 - play sound or send MIDI on this PC, or write to a real Daisy
   (`daisybench-flash send`), unless you were asked to

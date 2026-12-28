@@ -1440,7 +1440,9 @@ impl App {
 
     fn lower(&mut self, ui: &mut Ui) {
         let findings = self.document.findings();
-        let (errors, warnings) = (findings.errors(), findings.warnings());
+        let faults = |bench: &Bench| bench.live.firmware.status().faults.len();
+        let errors = findings.errors() + self.bench.as_ref().map_or(0, faults);
+        let warnings = findings.warnings();
         let problems = match errors + warnings {
             0 => "Problems".to_owned(),
             count => format!("Problems ({count})"),

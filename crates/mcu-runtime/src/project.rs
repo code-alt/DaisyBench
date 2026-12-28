@@ -124,6 +124,17 @@ impl Project {
         Some(String::from_utf8_lossy(&text).into_owned())
     }
 
+    /// What the project's Makefile sets something to, such as `APP_TYPE`.
+    pub fn make_option(&self, name: &str) -> Option<String> {
+        let makefile = self.makefile()?;
+        let mut values = makefile.lines().filter_map(|line| {
+            let rest = line.trim_start().strip_prefix(name)?.trim_start();
+            let value = rest.trim_start_matches([':', '?']).strip_prefix('=')?;
+            Some(value.split('#').next().unwrap_or_default().trim())
+        });
+        values.next_back().map(str::to_owned)
+    }
+
     /// Where the files of the SD card are, or will be.
     pub fn card_folder(&self) -> PathBuf {
         self.directory().join(Self::CARD_FOLDER)
@@ -157,7 +168,9 @@ impl Project {
     /// Changes whenever a source file is edited, added or removed.
     fn fingerprint(&self) -> u64 {
         let mut hasher = DefaultHasher::new();
-        for path in self.watched_files() {
+        let mut files = self.watched_files();
+        files.push(self.directory().join("Makefile"));
+        for path in files {
             if let Ok(metadata) = std::fs::metadata(&path) {
                 path.hash(&mut hasher);
                 metadata.len().hash(&mut hasher);

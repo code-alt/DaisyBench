@@ -58,13 +58,29 @@ fsi.Init(daisy::FatFSInterface::Config::MEDIA_SD);
 f_mount(&fsi.GetSDFileSystem(), "/", 1);
 ```
 
-- `f_open`, `f_read` and the others give the results that they give on the Daisy, also for
+- `f_open`, `f_read` and the others give the same results as the real library, also for
   mistakes. `WavPlayer`, `WavWriter`, `FileTable` and `WaveTableLoader` are the real ones.
+- Make files (`FIL`), the `FatFSInterface` and buffers global or `static`, as above. The card
+  hardware of the Daisy cannot reach the memory with local variables, and
+  `f_read`, `f_write` or `f_close` then fail with `FR_DISK_ERR`. They do so here, too, and the
+  Problems tab and the tests tell what is wrong.
+- Leave `DMA_BUFFER_MEM_SECTION` out for these variables.
+- For reads and writes of 512 bytes and more, the buffer and the position in the file should
+  both start at a multiple of 4, or the Daisy puts the data in the wrong place. Give arrays
+  of bytes an `alignas(4)`. `WavPlayer` does it wrong for a mono file that repeats and has
+  an odd number of samples. This is reported, but the simulation goes on with the right data.
+- For programs of more than 128 KB, use `APP_TYPE = BOOT_QSPI` in the Makefile. With
+  `BOOT_SRAM`, the card does not reach global variables, only those with `DSY_SDRAM_BSS`;
+  this is checked as well.
 - Read and write in the main loop. In the audio callback this is reported as a mistake.
 - Call `f_close` or `f_sync` when you have written something. What was not saved when the
   firmware stops is lost, as when a Daisy is switched off, and the log says so.
 - The card is wired to D1 to D6, or with `BusWidth::BITS_1` to D4 to D6. Leave these pins
-  free on the board; the card itself is not a part on it.
+  free on the board; the card itself is not a part on it. A real one needs a resistor of
+  47 kΩ from each of these lines to 3.3 V, except from the clock (D6), unless it is on the board
+  with the card socket. The
+  [datasheet](https://daisy.nyc3.cdn.digitaloceanspaces.com/products/seed/Daisy_Seed_datasheet_v1-1-5.pdf)
+  has a drawing.
 - Tests and `daisybench-test inspect` work on a copy, so they always start with the same
   files.
 - `f_mkfs` does nothing, so that no program can erase the folder. Files that a Daisy

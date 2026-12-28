@@ -38,12 +38,13 @@ permission. Nothing is downloaded. A Daisy that already works with
 
 Programs of more than 128 KB need Electrosmith's bootloader: `daisybench-flash
 bootloader` puts it on the Daisy, and `APP_TYPE = BOOT_SRAM` in the project's Makefile
-makes a program for it, of up to 480 KB. Press RESET once when DaisyBench waits; the
+makes a program for it, of up to 480 KB. If the program uses an SD card, take
+`APP_TYPE = BOOT_QSPI`, as the card does not reach variables otherwise. Press RESET once when DaisyBench waits; the
 bootloader listens for two seconds before it starts the program. What it has written
 cannot be compared, because the bootloader does not let its memory be read.
 
-All of this was tried on a Daisy Seed3, except for installing the driver, which is
-tested with a device that is made up; see below.
+All of this was tried on a Daisy Seed3, except for `BOOT_QSPI`, which was only built, and
+for installing the driver, which is tested with a device that is made up; see below.
 
 ## What the program prints
 

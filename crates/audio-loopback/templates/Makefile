@@ -13,6 +13,9 @@ CPP_SOURCES = $(wildcard *.cpp */*.cpp)
 # Or put up to 480 KB into RAM. This needs Electrosmith's bootloader on the Daisy; there
 # is a button for it in DaisyBench.
 #APP_TYPE = BOOT_SRAM
+# With an SD card, use this instead, which needs the bootloader as well. The card does not
+# reach the variables of a program in RAM.
+#APP_TYPE = BOOT_QSPI
 
 # DaisyBench adds these when the code needs them. For make without DaisyBench, remove the
 # first # of the line.

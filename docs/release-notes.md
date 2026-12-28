@@ -10,7 +10,8 @@ There is nothing else to install: the compilers, libDaisy and DaisySP are includ
 New in 0.1.3:
 
 - Reverb (`ReverbSc`), `MoogLadder`, `Compressor` and DaisySP's other LGPL effects work in the simulation, and on the Daisy without a change to the Makefile.
-- SD cards: the folder `sdcard` in your project is the card. Your program can read, write, play and record files there, and the same code works with a real card.
+- SD cards: the folder `sdcard` in your project is the card. Your program can read, write, play and record files there.
+- What works with that folder but would fail with a real card is reported: files and buffers in local variables, or in other memory that the Daisy's card hardware cannot reach.
 - `daisybench-test inspect` lists the files that the program left on the card.
 - Programs without audio, such as Blink, can be tested, too.
 - All but three of Electrosmith's examples for the Seed now run without changes. Things like a `Metro` called `clock` and `random()` used to stop some of them.

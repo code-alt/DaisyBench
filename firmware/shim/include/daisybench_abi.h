@@ -46,7 +46,8 @@ typedef enum db_fault {
     DB_FAULT_ALLOCATION = 0, /* heap use inside the audio callback */
     DB_FAULT_BLOCKING,       /* delay, bus transfer or logging inside it */
     DB_FAULT_CRASH,          /* access violation, division by zero, ... */
-    DB_FAULT_EARLY_SDRAM     /* SDRAM used before hw.Init(), so by a constructor */
+    DB_FAULT_EARLY_SDRAM,    /* SDRAM used before hw.Init(), so by a constructor */
+    DB_FAULT_CARD_MEMORY     /* memory that the SD card's DMA cannot use */
 } db_fault;
 
 typedef enum db_midi_port { DB_MIDI_USB = 0, DB_MIDI_UART = 1 } db_midi_port;

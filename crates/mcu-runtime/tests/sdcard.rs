@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use common::Rig;
-use mcu_runtime::{Build, FaultKind, LogSource, MainState, McuIo, PinUse};
+use mcu_runtime::{Build, FaultKind, LogSource, MainState, McuIo, PinUse, Project, Toolchain};
 
 const A0: u16 = 2 * 16;
 const D1: u16 = 2 * 16 + 11;
@@ -21,16 +21,23 @@ fn with_card(folder: &Path) -> std::sync::Arc<McuIo> {
     io
 }
 
+/// Compares what a firmware prints with what it prints together with FatFs.
+fn compare(rig: &Rig, expected: &str) {
+    let mut printed = rig.printed();
+    // About files that could not be closed.
+    printed.retain(|line| !line.starts_with("SD card: "));
+    let expected: Vec<_> = expected.lines().collect();
+    for (number, (line, expected)) in printed[2..].iter().zip(&expected).enumerate() {
+        assert_eq!(line, expected, "line {}", number + 1);
+    }
+    assert_eq!(printed.len() - 2, expected.len());
+}
+
 #[test]
 fn results_are_those_of_the_real_library() {
     let dir = tempfile::tempdir().unwrap();
     let rig = Rig::start(&common::build("sdcard.cpp"), with_card(dir.path()));
-    let printed = rig.printed();
-    let expected: Vec<_> = include_str!("firmware/sdcard.txt").lines().collect();
-    for (number, (line, expected)) in printed[2..].iter().zip(&expected).enumerate() {
-        assert_eq!(line, expected, "line {} of sdcard.txt", number + 1);
-    }
-    assert_eq!(printed.len() - 2, expected.len());
+    compare(&rig, include_str!("firmware/sdcard.txt"));
     assert_eq!(rig.main_loop.faults(), []);
     for (pin, expected) in [
         (D1, PinUse::SdCard),
@@ -39,6 +46,98 @@ fn results_are_those_of_the_real_library() {
     ] {
         assert_eq!(rig.io.pin_use(pin).0, expected);
     }
+}
+
+#[test]
+fn transfers_fail_with_local_variables() {
+    let dir = tempfile::tempdir().unwrap();
+    let rig = Rig::start(&common::build("sdcard_memory.cpp"), with_card(dir.path()));
+    compare(&rig, include_str!("firmware/sdcard_memory.txt"));
+    let faults = rig.main_loop.faults();
+    assert_eq!(faults.len(), 1, "{faults:?}");
+    assert_eq!(faults[0].kind, FaultKind::CardMemory);
+    assert_eq!(
+        faults[0].to_string(),
+        "on a Daisy, the SD card cannot use a file (FIL) that is a local variable; \
+         make it global or static"
+    );
+}
+
+/// Runs `sdcard_places.cpp` with this line in its Makefile and expects these problems.
+fn check_places(app_type: &str, expected: [Option<(&str, &str)>; 10]) {
+    let project = tempfile::tempdir().unwrap();
+    let code = include_str!("firmware/sdcard_places.cpp");
+    std::fs::write(project.path().join("main.cpp"), code).unwrap();
+    std::fs::write(project.path().join("Makefile"), app_type).unwrap();
+    let project = Project::open(project.path()).unwrap();
+    let build = Toolchain::find().unwrap().build(&project).unwrap();
+    for (number, expected) in expected.into_iter().enumerate() {
+        let card = tempfile::tempdir().unwrap();
+        let io = with_card(card.path());
+        io.set_input(A0, number as f64 * 0.1);
+        let rig = Rig::start(&build, io);
+        let faults = rig.main_loop.faults();
+        assert!(faults.len() <= 1, "{number}: {faults:?}");
+        let (results, problem) = expected.unwrap_or(("0 0 0 0", ""));
+        assert_eq!(rig.printed()[2], results, "{app_type}, {number}");
+        let first = faults.first().map_or("", |f| f.first.as_str());
+        assert_eq!(first, problem, "{app_type}, {number}");
+    }
+}
+
+#[test]
+fn the_card_reaches_most_memory() {
+    // Visual C++ has no such sections.
+    let is_clang = std::env::var_os("DAISYBENCH_COMPILER").is_some();
+    let sections = "a buffer in DMA_BUFFER_MEM_SECTION or DTCM_MEM_SECTION; leave that out";
+    let sections = is_clang.then_some(("0 0 1 0", sections));
+    let address = "a buffer at an address that is not a multiple of 4; \
+                   add alignas(4) to arrays of bytes";
+    let position = "a buffer for transfers that start at a position in the file that is not \
+                    a multiple of 4";
+    let expected = [
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+        sections,
+        Some(("0 0 0 0", address)),
+        Some(("0 0 0 0", position)),
+        None,
+    ];
+    check_places("", expected);
+    check_places("APP_TYPE = BOOT_QSPI\n", expected);
+}
+
+#[test]
+fn the_card_does_not_reach_variables_of_boot_sram() {
+    let global = "that is a global variable in a program with APP_TYPE = BOOT_SRAM; \
+                  use BOOT_QSPI, or DSY_SDRAM_BSS";
+    let file_system = format!("a FatFSInterface or FATFS {global}");
+    let file = format!("a file (FIL) {global}");
+    let buffer = format!("a buffer {global}");
+    let heap = "a buffer from new or malloc in a program with APP_TYPE = BOOT_SRAM; use BOOT_QSPI";
+    let position = "a buffer for transfers that start at a position in the file that is not \
+                    a multiple of 4";
+    let is_clang = std::env::var_os("DAISYBENCH_COMPILER").is_some();
+    let sections = "a buffer in DMA_BUFFER_MEM_SECTION or DTCM_MEM_SECTION; leave that out";
+    check_places(
+        "APP_TYPE = BOOT_SRAM\n",
+        [
+            None,
+            Some(("1 1 9 9", &file_system)),
+            Some(("0 0 0 1", &file)),
+            Some(("0 0 1 0", &buffer)),
+            Some(("0 0 1 0", heap)),
+            None,
+            Some(("0 0 1 0", if is_clang { sections } else { &buffer })),
+            Some(("0 0 1 0", &buffer)),
+            Some(("0 0 0 0", position)),
+            Some(("0 0 1 0", &buffer)),
+        ],
+    );
 }
 
 #[test]
@@ -108,7 +207,7 @@ fn what_was_not_saved_is_lost() {
         assert_eq!(rig.main_loop.state(), state);
         assert_eq!(size_of(dir.path()), 32768, "{state:?}");
         let last = rig.printed().pop().unwrap();
-        assert!(last.contains("notes.txt was still open"), "{last}");
+        assert!(last.contains("notes.txt was never closed"), "{last}");
         // The old firmware is still in memory, but the file is free.
         std::fs::remove_file(dir.path().join("notes.txt")).unwrap();
     }
