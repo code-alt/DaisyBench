@@ -62,6 +62,13 @@ const CLANG_FLAGS: &[&str] = &[
     "-O2",
     // For the shim's crash handling and the section with the SDRAM.
     "-fms-extensions",
+    // Clang removes code that it knows to go wrong, and the program runs on into whatever
+    // comes next. Null pointers have to crash, and the rest has to stop, so that the line
+    // can be told. A function without its `return` goes back, as `main` may do.
+    "-fno-delete-null-pointer-checks",
+    "-fno-strict-return",
+    "-mllvm",
+    "-trap-unreachable",
     "-D_USE_MATH_DEFINES",
     "-DNOMINMAX",
     "-DDAISYBENCH=1",

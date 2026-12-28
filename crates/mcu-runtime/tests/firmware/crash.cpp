@@ -43,6 +43,11 @@ void Callback(AudioHandle::InputBuffer in, AudioHandle::OutputBuffer out, size_t
             result = local.at(5); // 14
             result = local.at(1);
         }
+        if(way == 15)
+        {
+            static int* never_set;
+            *never_set = static_cast<int>(size); // 15
+        }
     }
 }
 

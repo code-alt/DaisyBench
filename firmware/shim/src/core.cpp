@@ -62,7 +62,7 @@ const char* DescribeException(DWORD code)
         case EXCEPTION_ACCESS_VIOLATION: return "access violation (bad pointer or array index)";
         case EXCEPTION_INT_DIVIDE_BY_ZERO: return "integer division by zero";
         case EXCEPTION_STACK_OVERFLOW: return "stack overflow";
-        case EXCEPTION_ILLEGAL_INSTRUCTION: return "illegal instruction";
+        case EXCEPTION_ILLEGAL_INSTRUCTION: return "illegal instruction (or code with undefined behavior)";
         case EXCEPTION_BREAKPOINT: return "breakpoint, where a Daisy without a debugger stops";
         case 0xE06D7363: // Visual C++
         case 0x20474343: // Clang

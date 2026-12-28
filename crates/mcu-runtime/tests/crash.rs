@@ -8,7 +8,8 @@ use std::path::Path;
 
 use common::Rig;
 use mcu_runtime::{
-    ClockMode, DiagnosticLevel, FaultKind, McuIo, Project, Session, SwapError, Toolchain, start,
+    ClockMode, DiagnosticLevel, FaultKind, MainState, McuIo, Project, Session, SwapError,
+    Toolchain, start,
 };
 
 const A0: u16 = 2 * 16;
@@ -41,7 +42,7 @@ fn crashes_name_the_line() {
     let dir = tempfile::tempdir().unwrap();
     let project = write_project(&dir.path().join("Größe, 1"));
     let build = Toolchain::find().unwrap().build(&project).unwrap();
-    for way in 0..=14 {
+    for way in 0..=15 {
         let io = McuIo::new(3.3);
         io.set_input(A0, f64::from(way) * 0.1);
         let mut rig = Rig::start(&build, io);
@@ -58,7 +59,7 @@ fn crashes_name_the_line() {
         assert!(lines_of(text, way).contains(&place.line), "{way}: {fault}");
         assert!(place.file.is_file(), "{place:?}");
         let reason = match way {
-            0..=3 | 7 | 9..=11 => "access violation",
+            0..=3 | 7 | 9..=11 | 15 => "access violation",
             4 | 12..=14 => "uncaught C++ exception",
             5 => "division by zero",
             6 => "breakpoint",
@@ -99,4 +100,16 @@ fn crashes_at_the_start_are_listed_like_errors() {
     assert_eq!(diagnostic.level, DiagnosticLevel::Error);
     assert_eq!(diagnostic.line, Some(line_of(MAIN, 0)));
     assert_eq!(diagnostic.file.unwrap(), dir.path().join("main.cpp"));
+}
+
+#[test]
+fn main_may_end_without_a_return() {
+    let dir = tempfile::tempdir().unwrap();
+    let main = "#include \"daisy_seed.h\"\nint main()\n{\n    daisy::System::Delay(1);\n}\n";
+    fs::write(dir.path().join("main.cpp"), main).unwrap();
+    let project = Project::open(dir.path()).unwrap();
+    let build = Toolchain::find().unwrap().build(&project).unwrap();
+    let rig = Rig::start(&build, McuIo::new(3.3));
+    assert_eq!(rig.main_loop.state(), MainState::Returned);
+    assert!(rig.main_loop.crash().is_none());
 }
