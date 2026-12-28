@@ -10,7 +10,7 @@ use std::ptr::{null, null_mut};
 use std::sync::Mutex;
 
 use windows_sys::Win32::Foundation::HANDLE;
-use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ;
+use windows_sys::Win32::Storage::FileSystem::{FILE_SHARE_READ, GetLongPathNameW};
 use windows_sys::Win32::System::Diagnostics::Debug::{
     IMAGEHLP_LINEW64, SymAddrIncludeInlineTrace, SymCleanup, SymGetLineFromAddrW64,
     SymGetLineFromInlineContextW, SymInitializeW, SymLoadModuleExW, SymQueryInlineTrace,
@@ -46,7 +46,8 @@ pub struct Symbols {
     path: PathBuf,
     /// Open, so that nobody tidies the copy away.
     file: Option<File>,
-    folders: Vec<PathBuf>,
+    /// Each folder as the project has it, with another name that a compiler may use.
+    folders: Vec<(PathBuf, PathBuf)>,
 }
 
 impl Symbols {
@@ -57,7 +58,7 @@ impl Symbols {
         let mut symbols = Self {
             path: copy,
             file: None,
-            folders: folders.lines().map(PathBuf::from).collect(),
+            folders: folders.lines().flat_map(names).collect(),
         };
         std::fs::write(&symbols.path, pdb).ok()?;
         let mut options = File::options();
@@ -98,7 +99,9 @@ impl Symbols {
         if line == 0 || line >= NO_LINE {
             return None;
         }
-        let name = self.folders.iter().find_map(|f| below(&file, f))?;
+        let (folder, name) = (self.folders.iter())
+            .find_map(|(folder, other)| Some((folder, below(&file, other)?)))?;
+        let file = folder.join(&name);
         Some(Place { file, name, line })
     }
 }
@@ -108,6 +111,32 @@ impl Drop for Symbols {
         self.file = None;
         let _ = std::fs::remove_file(&self.path);
     }
+}
+
+/// The folder with itself, with its long name if it is like `C:\Users\SOMEBO~1`, and
+/// with where it really is. Visual C++ writes long names.
+fn names(folder: &str) -> Vec<(PathBuf, PathBuf)> {
+    let folder = PathBuf::from(folder);
+    let real = folder.canonicalize().ok().map(|real| {
+        let real = real.display().to_string();
+        match real.strip_prefix(r"\\?\UNC\") {
+            Some(share) => PathBuf::from(format!(r"\\{share}")),
+            None => PathBuf::from(real.trim_start_matches(r"\\?\")),
+        }
+    });
+    let names = [Some(folder.clone()), long_name(&folder), real];
+    let names = names.into_iter().flatten();
+    names.map(|name| (folder.clone(), name)).collect()
+}
+
+fn long_name(path: &Path) -> Option<PathBuf> {
+    let path: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+    let mut long = vec![0; 32768];
+    // SAFETY: the path ends with a zero, and the length is that of the buffer.
+    let length =
+        unsafe { GetLongPathNameW(path.as_ptr(), long.as_mut_ptr(), long.len() as u32) } as usize;
+    let is_found = length > 0 && length < long.len();
+    is_found.then(|| OsString::from_wide(&long[..length]).into())
 }
 
 /// The rest of the path if `file` is in `folder`. Compilers may change the case.
@@ -187,6 +216,28 @@ unsafe fn lines_at(process: HANDLE, address: u64) -> Vec<(PathBuf, u32)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use windows_sys::Win32::Storage::FileSystem::GetShortPathNameW;
+
+    #[test]
+    fn folders_have_several_names() {
+        let folder = tempfile::tempdir().unwrap();
+        let folder = folder.path().join("A long name with spaces");
+        std::fs::create_dir(&folder).unwrap();
+        let path: Vec<u16> = folder.as_os_str().encode_wide().chain([0]).collect();
+        let mut short = vec![0; 1024];
+        // SAFETY: as in `long_name`.
+        let length = unsafe { GetShortPathNameW(path.as_ptr(), short.as_mut_ptr(), 1024) };
+        // Without short names on this drive, this is the long one again.
+        let short = String::from_utf16(&short[..length as usize]).unwrap();
+        let names = names(&short);
+        assert!(names.iter().all(|(given, _)| *given == Path::new(&short)));
+        let long = long_name(&folder).unwrap();
+        assert!(names.iter().any(|(_, name)| *name == long), "{names:?}");
+        let real = folder.canonicalize().unwrap();
+        let is_real =
+            |name: &PathBuf| format!(r"\\?\{}", name.display()) == real.display().to_string();
+        assert!(names.iter().any(|(_, name)| is_real(name)), "{names:?}");
+    }
 
     #[test]
     fn only_files_of_the_project_count() {
