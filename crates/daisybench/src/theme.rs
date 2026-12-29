@@ -5,6 +5,9 @@ use eframe::egui::{self, Color32, Stroke};
 pub const BACKGROUND: Color32 = Color32::from_rgb(0x12, 0x15, 0x1a);
 pub const PANEL: Color32 = Color32::from_rgb(0x1a, 0x1e, 0x25);
 pub const GRID: Color32 = Color32::from_rgb(0x2a, 0x30, 0x39);
+/// A circuit board under the parts.
+pub const CIRCUIT_BOARD: Color32 = Color32::from_rgb(0x14, 0x20, 0x24);
+pub const CIRCUIT_BOARD_EDGE: Color32 = Color32::from_rgb(0x3a, 0x7d, 0x78);
 pub const BODY: Color32 = Color32::from_rgb(0x25, 0x2b, 0x35);
 pub const OUTLINE: Color32 = Color32::from_rgb(0x46, 0x50, 0x5f);
 pub const TEXT: Color32 = Color32::from_rgb(0xd5, 0xdc, 0xe4);

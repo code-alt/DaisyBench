@@ -60,6 +60,7 @@ pub struct Document {
 fn electrical(board: &Board) -> Board {
     let mut board = board.clone();
     board.mcu.placement = None;
+    board.outline = None;
     for component in &mut board.components {
         component.placement = None;
     }
@@ -78,6 +79,7 @@ pub fn blank_board() -> Board {
         schema_version: SCHEMA_VERSION,
         name: "Untitled".to_owned(),
         description: None,
+        outline: None,
         mcu: McuInstance {
             reference: "U1".to_owned(),
             profile: "daisy_seed".to_owned(),

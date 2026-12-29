@@ -47,6 +47,7 @@ For new:
                             drums      a drum machine
                             looper     records what is plugged in
                             pod        a tour of the Daisy Pod
+                            pod-bare   the Daisy Pod, without a program
                             pod-synth  a synth for the Daisy Pod
   --bare                  the same as --starter bare
   --without <list>        leave out some of tests, guide (AGENTS.md), completion (for

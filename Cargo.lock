@@ -440,7 +440,7 @@ dependencies = [
 
 [[package]]
 name = "audio-loopback"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "board-core",
  "cpal",
@@ -577,7 +577,7 @@ dependencies = [
 
 [[package]]
 name = "board-core"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "proptest",
  "schemars",
@@ -1000,7 +1000,7 @@ checksum = "f27ae1dd37df86211c42e150270f82743308803d90a6f6e6651cd730d5e1732f"
 
 [[package]]
 name = "daisy-link"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "junction",
  "mcu-runtime",
@@ -1014,7 +1014,7 @@ dependencies = [
 
 [[package]]
 name = "daisybench"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "audio-loopback",
  "board-core",
@@ -2166,7 +2166,7 @@ checksum = "dae608c151f68243f2b000364e1f7b186d9c29845f7d2d85bd31b9ad77ad552b"
 
 [[package]]
 name = "mcu-runtime"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "board-core",
  "crossbeam-queue",
@@ -3679,7 +3679,7 @@ dependencies = [
 
 [[package]]
 name = "sim-devices"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "board-core",
  "mcu-runtime",

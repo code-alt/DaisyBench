@@ -24,8 +24,8 @@ means that the board or firmware has a problem, 2 that nothing could be run.
 
 1. `daisybench-test new C:\path\to\my-synth` starts a project: a volume knob that
    works. `--starter` chooses another beginning: `bare` (only the Daisy), `tone`, `synth`,
-   `delay`, `drums`, `looper`, and `pod` and `pod-synth` for a Daisy Pod, which is then
-   wired up already. Projects can be anywhere. `firmware\expression_delay` is a larger
+   `delay`, `drums`, `looper`, and `pod`, `pod-bare` and `pod-synth` for a Daisy Pod,
+   which is then wired up already. Projects can be anywhere. `firmware\expression_delay` is a larger
    example, with its board in `boards\expression_delay.json`.
 2. Edit `board.json`, then run `board-check check board.json --json` until it
    passes. Each violation says which pins and nets are concerned.

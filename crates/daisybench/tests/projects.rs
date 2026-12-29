@@ -153,6 +153,20 @@ fn a_pod_comes_wired_up() {
     click(&mut window, "Daisy Pod");
     assert!(!has(&window, "Drum machine"), "that one is for a Seed");
     assert!(has(&window, "Tour of the Pod"));
+    // A choice that both boards have stays.
+    click(&mut window, "Bare board");
+    click(&mut window, "Daisy Seed");
+    click(&mut window, "Daisy Pod");
+    click(&mut window, "Create");
+    wait_for_firmware(&mut window);
+    assert_eq!(window.state().document().findings().errors(), 0);
+    assert_eq!(place.settings().new_project.starter, Starter::PodBare);
+    let outline = window.state().document().board().outline.as_ref();
+    assert_eq!(outline.unwrap().name, "Daisy Pod");
+
+    window.key_press_modifiers(Modifiers::COMMAND, Key::N);
+    pass(&mut window, 0.1);
+    click(&mut window, "Tour of the Pod");
     click(&mut window, "Create");
     wait_for_firmware(&mut window);
     assert_eq!(window.state().document().findings().errors(), 0);

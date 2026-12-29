@@ -25,6 +25,9 @@ pub struct Board {
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// The circuit board that everything sits on, such as a Daisy Pod. Only for looks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outline: Option<Outline>,
     pub mcu: McuInstance,
     #[serde(default)]
     pub components: Vec<Component>,
@@ -163,6 +166,19 @@ impl From<PinRef> for String {
     fn from(pin: PinRef) -> Self {
         pin.to_string()
     }
+}
+
+/// A circuit board drawn behind the parts, in units of the 2.54 mm breadboard grid.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Outline {
+    /// What it is called, e.g. `Daisy Pod`.
+    pub name: String,
+    /// The upper left corner.
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
 }
 
 /// Position in the 2D editor, in units of the 2.54 mm breadboard grid.

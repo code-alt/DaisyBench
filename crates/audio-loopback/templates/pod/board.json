@@ -1,6 +1,7 @@
 {
   "schema_version": 1,
   "name": "PROJECT_NAME",
+  "outline": { "name": "Daisy Pod", "x": -2.5, "y": -2.5, "width": 52, "height": 31 },
   "mcu": {
     "ref": "U1",
     "profile": "daisy_seed",

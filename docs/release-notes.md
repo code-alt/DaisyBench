@@ -7,6 +7,11 @@ Write C++ for the Daisy Seed, try it on a virtual breadboard, and send it to the
 
 There is nothing else to install: the compilers, libDaisy and DaisySP are included. Windows may warn about the program because it is not signed; choose More info > Run anyway.
 
+New in 0.1.6:
+
+- A Daisy Pod looks like one: its circuit board is drawn around the parts, with its name. Projects made with 0.1.5 do not have this; it is a line in `board.json` that new ones get.
+- A new project for the Daisy Pod can also start bare: everything on the Pod is wired up, and the program is yours to write.
+
 New in 0.1.5:
 
 - File > New project can start with a tone, synth, delay, drum machine or looper. Each is a short program with comments, a wired board and tests, and works right away.

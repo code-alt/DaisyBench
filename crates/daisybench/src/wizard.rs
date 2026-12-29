@@ -190,13 +190,13 @@ impl Wizard {
         let starter = &mut self.options.starter;
         ui.label(RichText::new("Board").strong());
         ui.horizontal(|ui| {
-            for (carrier, title, first) in [
-                (Carrier::Breadboard, "Daisy Seed", Starter::Volume),
-                (Carrier::Pod, "Daisy Pod", Starter::Pod),
+            for (carrier, title) in [
+                (Carrier::Breadboard, "Daisy Seed"),
+                (Carrier::Pod, "Daisy Pod"),
             ] {
                 let is_chosen = starter.carrier() == carrier;
                 if ui.radio(is_chosen, title).clicked() && !is_chosen {
-                    *starter = first;
+                    *starter = starter.on(carrier);
                 }
             }
         });

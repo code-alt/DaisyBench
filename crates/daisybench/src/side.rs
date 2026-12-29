@@ -238,6 +238,9 @@ impl Side {
                         document.set_name(new.trim());
                     }
                 });
+                if let Some(outline) = &document.board().outline {
+                    ui.label(format!("On a {}, which is wired up already.", outline.name));
+                }
                 if let Some(description) = &document.board().description {
                     ui.label(description);
                 }

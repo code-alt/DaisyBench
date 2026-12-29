@@ -6,7 +6,7 @@ mod wires;
 use std::collections::{HashMap, HashSet};
 
 use board_core::resolve::Owner;
-use board_core::schema::Placement;
+use board_core::schema::{Outline, Placement};
 use board_core::{McuPinKind, PartKind, PinConfig, PinMode, PinRef, Pull};
 use eframe::egui::{
     self, Align2, Color32, CursorIcon, FontId, Id, Key, Painter, PointerButton, Pos2, Rect,
@@ -177,8 +177,12 @@ impl Canvas {
         let painter = ui.painter().clone();
 
         let placed = placed(document);
-        self.navigate(ui, rect, &background, &placed);
+        let outline = document.board().outline.as_ref();
+        self.navigate(ui, rect, &background, &placed, outline);
         self.paint_grid(&painter, rect);
+        if let Some(outline) = outline {
+            self.paint_outline(&painter, outline);
+        }
 
         let mut actions = Vec::new();
         let wiring = document.wiring();
@@ -261,7 +265,14 @@ impl Canvas {
 
     // --- Navigation ----------------------------------------------------------
 
-    fn navigate(&mut self, ui: &Ui, rect: Rect, background: &Response, placed: &[Placed]) {
+    fn navigate(
+        &mut self,
+        ui: &Ui,
+        rect: Rect,
+        background: &Response,
+        placed: &[Placed],
+        outline: Option<&Outline>,
+    ) {
         if background.dragged_by(PointerButton::Primary)
             || background.dragged_by(PointerButton::Middle)
         {
@@ -286,13 +297,29 @@ impl Canvas {
         if self.follow {
             let bounds = placed
                 .iter()
-                .map(|p| p.footprint.bounds(p.placement))
+                .map(|p| p.footprint.bounds(p.placement).expand(2.0))
+                .chain(outline.map(|o| outline_rect(o).expand(0.7)))
                 .reduce(Rect::union)
-                .unwrap_or(Rect::from_min_size(Pos2::ZERO, vec2(40.0, 25.0)))
-                .expand(2.0);
+                .unwrap_or(Rect::from_min_size(Pos2::ZERO, vec2(40.0, 25.0)));
             let zoom = (rect.size() / bounds.size()).min_elem();
             self.view.zoom = zoom.clamp(MIN_ZOOM, 26.0);
             self.view.origin = rect.center() - self.view.zoom * bounds.center().to_vec2();
+        }
+    }
+
+    /// The circuit board that the parts sit on, with its name in the corner.
+    fn paint_outline(&self, painter: &Painter, outline: &Outline) {
+        let bounds = outline_rect(outline);
+        painter.rect(
+            self.view.rect(bounds),
+            1.2 * self.view.zoom,
+            theme::CIRCUIT_BOARD,
+            Stroke::new(1.5, theme::CIRCUIT_BOARD_EDGE),
+            StrokeKind::Middle,
+        );
+        if let Some(font) = self.view.font(1.3) {
+            let at = self.view.screen(bounds.min + vec2(1.2, 0.8));
+            painter.text(at, Align2::LEFT_TOP, &outline.name, font, theme::TEXT);
         }
     }
 
@@ -715,6 +742,12 @@ impl Canvas {
             _ => {}
         }
     }
+}
+
+fn outline_rect(outline: &Outline) -> Rect {
+    let [x, y, width, height] =
+        [outline.x, outline.y, outline.width, outline.height].map(|v| v as f32);
+    Rect::from_min_size(pos2(x, y), vec2(width, height))
 }
 
 fn placed(document: &Document) -> Vec<Placed> {

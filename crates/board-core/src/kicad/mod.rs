@@ -140,6 +140,7 @@ pub fn import_netlist(text: &str, registry: &ProfileRegistry) -> Result<Import, 
         schema_version: SCHEMA_VERSION,
         name: name.to_owned(),
         description: None,
+        outline: None,
         mcu: McuInstance {
             reference: mcu.reference.to_owned(),
             profile: profile.id().to_owned(),

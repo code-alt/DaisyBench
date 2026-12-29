@@ -29,6 +29,7 @@ impl Bench {
                 schema_version: SCHEMA_VERSION,
                 name: "test".into(),
                 description: None,
+                outline: None,
                 mcu: McuInstance {
                     reference: "U1".into(),
                     profile: "daisy_seed".into(),

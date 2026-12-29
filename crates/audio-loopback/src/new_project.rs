@@ -29,6 +29,8 @@ pub enum Starter {
     Drums,
     Looper,
     Pod,
+    /// A Pod with nothing left out but the program.
+    PodBare,
     PodSynth,
 }
 
@@ -47,7 +49,7 @@ macro_rules! template {
 }
 
 impl Starter {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Volume,
         Self::Bare,
         Self::Tone,
@@ -56,6 +58,7 @@ impl Starter {
         Self::Drums,
         Self::Looper,
         Self::Pod,
+        Self::PodBare,
         Self::PodSynth,
     ];
 
@@ -70,6 +73,7 @@ impl Starter {
             Self::Drums => "drums",
             Self::Looper => "looper",
             Self::Pod => "pod",
+            Self::PodBare => "pod-bare",
             Self::PodSynth => "pod-synth",
         }
     }
@@ -77,7 +81,7 @@ impl Starter {
     pub fn title(self) -> &'static str {
         match self {
             Self::Volume => "Volume knob",
-            Self::Bare => "Bare board",
+            Self::Bare | Self::PodBare => "Bare board",
             Self::Tone => "Tone",
             Self::Synth | Self::PodSynth => "Synth",
             Self::Delay => "Delay",
@@ -97,15 +101,23 @@ impl Starter {
             Self::Drums => "patterns to change in the code",
             Self::Looper => "records up to a minute, with two buttons",
             Self::Pod => "every knob, button and light does something",
+            Self::PodBare => "all of the Pod, and silence",
             Self::PodSynth => "played by MIDI or with the buttons",
         }
     }
 
     pub fn carrier(self) -> Carrier {
         match self {
-            Self::Pod | Self::PodSynth => Carrier::Pod,
+            Self::Pod | Self::PodBare | Self::PodSynth => Carrier::Pod,
             _ => Carrier::Breadboard,
         }
+    }
+
+    /// The same on another board, or what that one usually starts with.
+    pub fn on(self, carrier: Carrier) -> Self {
+        let mut there = Self::ALL.into_iter().filter(|s| s.carrier() == carrier);
+        let first = there.clone().next().unwrap_or_default();
+        there.find(|s| s.title() == self.title()).unwrap_or(first)
     }
 
     /// The firmware, its board and its tests.
@@ -119,6 +131,7 @@ impl Starter {
             Self::Drums => template!("drums"),
             Self::Looper => template!("looper"),
             Self::Pod => template!("pod"),
+            Self::PodBare => template!("pod_bare", "pod"),
             Self::PodSynth => template!("pod_synth", "pod"),
         }
     }

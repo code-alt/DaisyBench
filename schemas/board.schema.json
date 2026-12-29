@@ -37,6 +37,17 @@
         "$ref": "#/$defs/Net"
       }
     },
+    "outline": {
+      "description": "The circuit board that everything sits on, such as a Daisy Pod. Only for looks.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Outline"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "schema_version": {
       "type": "integer",
       "format": "uint32",
@@ -676,6 +687,41 @@
       "required": [
         "name",
         "pins"
+      ]
+    },
+    "Outline": {
+      "description": "A circuit board drawn behind the parts, in units of the 2.54 mm breadboard grid.",
+      "type": "object",
+      "properties": {
+        "height": {
+          "type": "number",
+          "format": "double"
+        },
+        "name": {
+          "description": "What it is called, e.g. `Daisy Pod`.",
+          "type": "string"
+        },
+        "width": {
+          "type": "number",
+          "format": "double"
+        },
+        "x": {
+          "description": "The upper left corner.",
+          "type": "number",
+          "format": "double"
+        },
+        "y": {
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "x",
+        "y",
+        "width",
+        "height"
       ]
     },
     "PinConfig": {
