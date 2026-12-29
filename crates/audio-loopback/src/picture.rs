@@ -19,17 +19,13 @@ pub fn save_png(path: &Path, width: usize, height: usize, rgba: &[u8]) -> Result
 /// Writes what a display shows, enlarged.
 pub fn save_display(path: &Path, frame: &Frame) -> Result<(), String> {
     let (width, height) = (SCALE * frame.width, SCALE * frame.height);
-    let mut pixels = Vec::with_capacity(width * height);
+    let mut pixels = Vec::with_capacity(3 * width * height);
     for y in 0..height {
         for x in 0..width {
-            pixels.push(if frame.get(x / SCALE, y / SCALE) {
-                255
-            } else {
-                0
-            });
+            pixels.extend(frame.get(x / SCALE, y / SCALE));
         }
     }
-    write(path, width, height, png::ColorType::Grayscale, &pixels)
+    write(path, width, height, png::ColorType::Rgb, &pixels)
         .map_err(|e| format!("cannot write {}: {e}", path.display()))
 }
 
@@ -61,7 +57,8 @@ mod tests {
             width: 2,
             height: 1,
             contrast: 255,
-            pixels: vec![true, false],
+            is_color: true,
+            pixels: vec![[255, 100, 0], [0; 3]],
         };
         save_display(&path, &frame).unwrap();
         let file = std::io::BufReader::new(File::open(&path).unwrap());
@@ -69,7 +66,7 @@ mod tests {
         let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
         let info = reader.next_frame(&mut pixels).unwrap();
         assert_eq!((info.width, info.height), (12, 6));
-        assert_eq!((pixels[0], pixels[5], pixels[6]), (255, 255, 0));
+        assert_eq!(pixels[15..21], [255, 100, 0, 0, 0, 0]);
         assert!(save_png(&folder.path().join("no/folder.png"), 1, 1, &[0; 4]).is_err());
     }
 }

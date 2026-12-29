@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use super::{Context, Rule};
 use crate::circuit::{Circuit, Coupling, ElementKind, Node, Port, PortRole, VoltageRange};
 use crate::mcu::{McuPinKind, PinMode};
+use crate::parts::PartKind;
 use crate::resolve::Owner;
 
 /// Differences smaller than this are rounding, not faults.
@@ -384,6 +385,24 @@ fn supplies(cx: &mut Context, dc: &[VoltageRange]) {
     }
 }
 
+/// Whether a switch with two positions connects a pin to one supply or the other.
+fn is_held_by_toggle(cx: &Context, port: &Port) -> bool {
+    let parts = cx.board.board().components.iter().enumerate();
+    let mut toggles = parts.filter(|(_, part)| match &part.part {
+        PartKind::ToggleSwitch(p) => p.positions == 2,
+        _ => false,
+    });
+    toggles.any(|(index, _)| {
+        // The pins are `a`, `common` and `b`.
+        let net = |pin| cx.board.net_of(Owner::Part(index), pin);
+        let is_supply = |pin| {
+            let node = net(pin).map(Circuit::net_node);
+            node.is_some_and(|node| cx.circuit.fixed_volts(node).is_some())
+        };
+        port.net.is_some() && net(1) == port.net && is_supply(0) && is_supply(2)
+    })
+}
+
 fn floating_inputs(cx: &mut Context) {
     let circuit = cx.circuit;
     let idle = circuit.idle_drive();
@@ -393,6 +412,11 @@ fn floating_inputs(cx: &mut Context) {
 
     for port in circuit.ports() {
         let drive = &idle[port.node];
+        // The firmware can make an expander's pin drive the net.
+        let mut others = circuit.ports().iter().filter(|p| p.node == port.node);
+        if others.any(|p| p.role == PortRole::Bidirectional) || is_held_by_toggle(cx, port) {
+            continue;
+        }
         match port.role {
             PortRole::OpenDrain => open_drain.entry(port.node).or_default().push(port),
             PortRole::DigitalIn | PortRole::AnalogIn if !drive.is_defined() => {
@@ -459,7 +483,17 @@ struct Edge {
 impl ShortPaths {
     fn new(circuit: &Circuit) -> Self {
         let mut edges = Vec::new();
-        for (element, e) in circuit.elements().iter().enumerate() {
+        let elements = circuit.elements();
+        for (index, e) in elements.iter().enumerate() {
+            // The two sides of a toggle switch are never closed at the same time, like
+            // the halves of a pot.
+            let first_side = e
+                .label
+                .strip_suffix(" (b)")
+                .map(|part| format!("{part} (a)"));
+            let other = index.checked_sub(1).filter(|_| first_side.is_some());
+            let other = other.filter(|&i| Some(&elements[i].label) == first_side.as_ref());
+            let element = other.unwrap_or(index);
             let mut edge = |a, b, permanent, label| {
                 edges.push(Edge {
                     element,

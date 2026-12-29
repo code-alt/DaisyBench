@@ -8,7 +8,7 @@ use audio_loopback::NewProject;
 use audio_loopback::analysis::strongest_frequency;
 use audio_loopback::live::Clip;
 use common::{
-    SIZE, choose, click, demo, double_click, drag, nets, open, pass, place, repository,
+    SIZE, add, choose, click, demo, double_click, drag, nets, open, pass, place, repository,
     run_project, wait, wait_for_firmware, wire,
 };
 use daisybench::canvas::Selection;
@@ -45,25 +45,25 @@ fn the_demo_can_be_played() {
 
     // Knobs turn up and down.
     let knob = place(&window, Role::Slider, "RV2").center();
-    assert!((volts(&window, "FEEDBACK") - 1.65).abs() < 0.05);
+    assert!((volts(&window, "KNOB_2") - 1.65).abs() < 0.05);
     drag(&mut window, knob, knob - vec2(0.0, 60.0));
     pass(&mut window, 0.1);
     let turned = panel.value(panel.find("RV2").unwrap());
     assert!(turned > 0.6, "{turned}");
     let expected = 3.3 * turned;
-    assert!((volts(&window, "FEEDBACK") - expected).abs() < 0.05);
+    assert!((volts(&window, "KNOB_2") - expected).abs() < 0.05);
 
     // Buttons are pressed as long as the pointer is.
     let button = place(&window, Role::Button, "Press SW1").center();
     window.hover_at(button);
     window.step();
-    assert!(volts(&window, "AB_SWITCH") > 3.0);
+    assert!(volts(&window, "BUTTON") > 3.0);
     window.drag_at(button);
     pass(&mut window, 0.1);
-    assert!(volts(&window, "AB_SWITCH") < 0.1);
+    assert!(volts(&window, "BUTTON") < 0.1);
     window.drop_at(button);
     pass(&mut window, 0.1);
-    assert!(volts(&window, "AB_SWITCH") > 3.0);
+    assert!(volts(&window, "BUTTON") > 3.0);
 
     // Encoders move from notch to notch.
     let ring = place(&window, Role::Slider, "ENC1");
@@ -74,7 +74,7 @@ fn the_demo_can_be_played() {
 
     // The display shows what the firmware draws.
     let (_, display) = panel.displays().next().unwrap();
-    assert!(display.frame().pixels.iter().any(|&on| on));
+    assert!(display.frame().lit() > 0);
     let version = display.version();
     drag(&mut window, knob, knob + vec2(0.0, 60.0));
     pass(&mut window, 0.3);
@@ -200,7 +200,7 @@ fn a_board_can_be_built_and_repaired() {
     assert_eq!(after, before);
 
     // Saving writes the file and clears the mark.
-    click(&mut window, "Resistor");
+    add(&mut window, "Resistor");
     assert!(window.state().document().is_dirty());
     window.key_press_modifiers(Modifiers::COMMAND, Key::S);
     window.step();
@@ -431,7 +431,7 @@ fn nothing_is_lost_without_asking() {
     let project = folder.path().join("synth");
     NewProject::default().create(&project).unwrap();
     let mut window = run_project(&project, SIZE);
-    click(&mut window, "Capacitor");
+    add(&mut window, "Capacitor");
     click(&mut window, "File");
     click(&mut window, "Exit");
     assert!(window.query_by_label("Save your changes?").is_some());

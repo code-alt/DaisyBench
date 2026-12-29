@@ -6,6 +6,7 @@ pub mod bench;
 pub mod canvas;
 pub mod daisy;
 pub mod document;
+pub mod draft;
 pub mod editor;
 pub mod files;
 pub mod footprint;

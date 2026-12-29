@@ -1,11 +1,14 @@
 //! Whole boards, seen from the microcontroller's pins.
 
+mod common;
+
 use std::path::Path;
 use std::sync::Arc;
 
 use board_core::{Board, ErcOptions, ProfileRegistry, ValidatedBoard, validate};
+use common::board;
 use mcu_runtime::{LogSource, McuIo};
-use serde_json::{Value, json};
+use serde_json::json;
 use sim_devices::{ControlKind, Panel, Workbench};
 
 const A0: u16 = 2 * 16;
@@ -31,7 +34,7 @@ impl Rig {
     }
 
     fn demo() -> Self {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../boards/expression_delay.json");
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/bench/board.json");
         Self::new(Board::load(path).unwrap())
     }
 
@@ -52,31 +55,6 @@ impl Rig {
     fn volts(&self, gpio: u16) -> f64 {
         self.io.input_volts(gpio).expect("connected")
     }
-}
-
-/// A Daisy Seed with the given pins, parts and extra nets.
-fn board(pins: Value, components: Value, nets: Value) -> Board {
-    let mut all_nets = vec![
-        json!({"name": "GND", "rail_volts": 0, "pins": ["U1.DGND", "U1.AGND"]}),
-        json!({"name": "VIN", "rail_volts": 9, "pins": ["U1.VIN"]}),
-    ];
-    for net in nets.as_array().unwrap() {
-        match all_nets.iter_mut().find(|n| n["name"] == net["name"]) {
-            Some(existing) => {
-                let more = net["pins"].as_array().unwrap().clone();
-                existing["pins"].as_array_mut().unwrap().extend(more);
-            }
-            None => all_nets.push(net.clone()),
-        }
-    }
-    let board = json!({
-        "schema_version": 1,
-        "name": "test",
-        "mcu": {"ref": "U1", "profile": "daisy_seed", "pins": pins},
-        "components": components,
-        "nets": all_nets,
-    });
-    Board::from_json(&board.to_string()).unwrap()
 }
 
 #[test]
@@ -114,12 +92,12 @@ fn knobs_and_pedals_move_their_voltages() {
         }
     }
     let net = |name| {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../boards/expression_delay.json");
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/bench/board.json");
         let nets = Board::load(path).unwrap().nets;
         nets.iter().position(|n| n.name == name).unwrap()
     };
     let volts = |name| rig.panel().net_volts(net(name)).unwrap();
-    assert!((volts("TIME") - 3.3).abs() < 0.01);
+    assert!((volts("KNOB_1") - 3.3).abs() < 0.01);
     assert_eq!(volts("3V3A"), 3.3);
     // Audio swings around 0 V, and only its average is simulated here.
     assert!(volts("IN_L").abs() < 1e-9, "{}", volts("IN_L"));
@@ -184,9 +162,10 @@ fn cv_sources_cover_their_range() {
     let control = rig.panel().controls().next().unwrap().clone();
     assert_eq!(
         control.kind,
-        ControlKind::Cv {
-            min_volts: -1.0,
-            max_volts: 3.0
+        ControlKind::Range {
+            min: -1.0,
+            max: 3.0,
+            unit: "V",
         }
     );
     assert_eq!(rig.panel().value(0), 0.25, "starts at 0 V");
@@ -284,4 +263,54 @@ fn a_step_is_fast_enough_for_real_time() {
     let per_step = started.elapsed() / 1000;
     println!("{per_step:?} per step");
     assert!(per_step.as_micros() < 500, "{per_step:?}");
+}
+
+#[test]
+fn switches_gates_and_sensors_move_their_voltages() {
+    let board = board(
+        json!({"A0": {"mode": "adc"}, "A1": {"mode": "adc"}, "D7": {"mode": "gpio_in"},
+               "D9": {"mode": "gpio_in", "pull": "up"}}),
+        json!([
+            {"ref": "J1", "type": "joystick", "params": {"bounce_ms": 0}},
+            {"ref": "LDR1", "type": "resistive_sensor"},
+            {"ref": "R1", "type": "resistor", "params": {"ohms": 10000}},
+            {"ref": "SW1", "type": "toggle_switch", "params": {"positions": 3, "bounce_ms": 0}},
+            {"ref": "G1", "type": "gate_source", "params": {"high_volts": 3.0}},
+        ]),
+        json!([
+            {"name": "3V3A", "pins": ["U1.3V3A", "J1.vcc", "LDR1.1"]},
+            {"name": "GND", "pins": ["J1.gnd", "R1.2", "SW1.a", "G1.sleeve"]},
+            {"name": "X", "pins": ["J1.x", "U1.A0"]},
+            {"name": "LIGHT", "pins": ["LDR1.2", "R1.1", "U1.A1"]},
+            {"name": "GATE", "pins": ["G1.tip", "U1.D7"]},
+            {"name": "PRESS", "pins": ["SW1.common", "U1.D9"]},
+        ]),
+    );
+    let mut rig = Rig::new(board);
+    let names: Vec<_> = rig.panel().controls().map(|c| c.name.as_str()).collect();
+    assert_eq!(names, ["J1.x", "J1.y", "J1.switch", "LDR1", "SW1", "G1"]);
+
+    rig.set("J1.x", 0.25);
+    rig.set("G1", 1.0);
+    rig.set("LDR1", 1.0);
+    rig.run(1);
+    assert!((rig.volts(A0) - 0.825).abs() < 0.01);
+    assert!((rig.volts(D7) - 3.0).abs() < 0.01);
+    assert!((rig.volts(A1) - 3.0).abs() < 0.01, "1k in bright light");
+    assert!(rig.volts(D9) < 0.01, "a side of the switch");
+    rig.set("LDR1", 0.0);
+    rig.set("SW1", 0.6);
+    rig.set("G1", 0.0);
+    rig.run(1);
+    assert_eq!(
+        rig.panel().value(4),
+        0.5,
+        "switches snap to their positions"
+    );
+    assert!(
+        (rig.volts(A1) - 3.3 / 51.0).abs() < 0.01,
+        "500k in the dark"
+    );
+    assert!(rig.volts(D9) > 3.0, "off in the middle");
+    assert!(rig.volts(D7) < 0.01);
 }

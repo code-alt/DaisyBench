@@ -12,7 +12,7 @@ use audio_loopback::live::{
     AudioSettings, Clip, DeviceInfo, Devices, Input, InputChannels, MidiPorts, Output,
     audio_devices, midi_ports,
 };
-use audio_loopback::{Signal, save_png, update_home};
+use audio_loopback::{NewProject, Signal, Starter, save_png, update_home};
 use board_core::kicad::import_netlist;
 use board_core::{PartKind, PinRef, Severity};
 use daisy_link::{Hardware, Job, Usb};
@@ -27,6 +27,7 @@ use crate::bench::Bench;
 use crate::canvas::{Canvas, Selection, paint_screen};
 use crate::daisy::{self, Daisy};
 use crate::document::{Document, at};
+use crate::draft::Draft;
 use crate::editor::{self, Editor, Marks};
 use crate::files::{self, Action, Contents, Files};
 use crate::keyboard::Keyboard;
@@ -63,6 +64,8 @@ const REBUILD: KeyboardShortcut = KeyboardShortcut::new(Modifiers::NONE, Key::F5
 pub struct Options {
     /// Folder or file with firmware. Without one, the last project is opened.
     pub project: Option<PathBuf>,
+    /// Start with something that makes a sound, for someone who is new here.
+    pub welcome: bool,
     /// Board to use instead of the project's.
     pub board: Option<PathBuf>,
     /// Where settings are kept, if they are.
@@ -184,6 +187,10 @@ struct Message {
 enum Next {
     Close,
     Open(PathBuf),
+    New {
+        folder: PathBuf,
+        options: NewProject,
+    },
 }
 
 pub struct App {
@@ -205,6 +212,8 @@ pub struct App {
     lower: Lower,
     bench: Option<Bench>,
     project: Option<Project>,
+    /// Where the project goes, while it has never been saved.
+    draft: Option<Draft>,
     toolchain: Result<Toolchain, String>,
 
     settings: Settings,
@@ -274,6 +283,7 @@ impl App {
             lower: Lower::Scope,
             bench: None,
             project: None,
+            draft: None,
             toolchain: Toolchain::find().map_err(|e| e.to_string()),
             settings_path: options.settings,
             silent: options.silent,
@@ -321,6 +331,13 @@ impl App {
         let project = options.project.or_else(|| app.settings.project.clone());
         if let Some(path) = project {
             app.open_project(&path);
+        } else if options.welcome {
+            let options = NewProject {
+                starter: Starter::Tone,
+                ..Default::default()
+            };
+            let folder = documents().unwrap_or_default().join("my-project");
+            app.start_project(folder, &options);
         }
         if let Some(path) = options.board {
             app.open_board(&path);
@@ -383,10 +400,41 @@ impl App {
     // --- Files ---------------------------------------------------------------
 
     pub fn open_project(&mut self, path: &Path) {
-        let project = match Project::open(path) {
-            Ok(project) => project,
+        match Project::open(path) {
+            Ok(project) => {
+                self.settings.project = Some(path.to_owned());
+                self.save_settings();
+                self.show_project(project, None);
+            }
             Err(error) => return self.complain(error.to_string()),
-        };
+        }
+        let project = self.project.as_ref();
+        if project.is_some_and(|p| p.single_file().is_none()) {
+            match update_home(path) {
+                Ok(true) => self.say("This project now points to DaisyBench on this computer"),
+                Ok(false) => {}
+                Err(error) => self.complain(error),
+            }
+        }
+    }
+
+    /// Starts a project that is only put in its folder once it is saved.
+    pub fn start_project(&mut self, folder: PathBuf, options: &NewProject) {
+        let started = Draft::new(folder, options).and_then(|draft| {
+            let project = Project::open(draft.folder()).map_err(|e| e.to_string())?;
+            Ok((project, draft))
+        });
+        match started {
+            Ok((project, draft)) => {
+                self.left = Left::Files;
+                self.central = Central::Board;
+                self.show_project(project, Some(draft));
+            }
+            Err(error) => self.complain(error),
+        }
+    }
+
+    fn show_project(&mut self, project: Project, draft: Option<Draft>) {
         // The old firmware stops before the new one starts.
         self.bench = None;
         self.log.clear();
@@ -395,21 +443,12 @@ impl App {
         self.daisy.forget();
         self.levels = [0.0; 2];
         self.previews.clear();
-        self.settings.project = Some(path.to_owned());
-        self.save_settings();
         let board = project.board();
-        let is_folder = project.single_file().is_none();
         self.project = Some(project);
+        self.draft = draft;
         match board {
             Some(path) => self.open_board(&path),
             None => self.set_document(Document::default()),
-        }
-        if is_folder {
-            match update_home(path) {
-                Ok(true) => self.say("This project now points to DaisyBench on this computer"),
-                Ok(false) => {}
-                Err(error) => self.complain(error),
-            }
         }
     }
 
@@ -451,8 +490,48 @@ impl App {
         }
     }
 
+    /// Puts a new project in its folder, where it stays from then on.
+    fn save_draft(&mut self) -> bool {
+        let Some(draft) = &self.draft else {
+            return true;
+        };
+        let board = self.document.path().map(Path::to_owned);
+        let changed = board.filter(|_| self.document.is_dirty());
+        // Lets go of files that the firmware may have open.
+        self.bench = None;
+        let kept = changed
+            .map_or(Ok(()), |path| self.document.save(&path))
+            .and_then(|()| self.editor.save())
+            .and_then(|_| draft.keep())
+            .and_then(|folder| {
+                let project = Project::open(&folder).map_err(|e| e.to_string())?;
+                Ok((folder, project))
+            });
+        let (folder, project) = match kept {
+            Ok(kept) => kept,
+            Err(error) => {
+                self.complain(error);
+                return false;
+            }
+        };
+        self.document.moved(draft.folder(), &folder);
+        self.editor.moved(draft.folder(), &folder);
+        self.board_time = modified(self.document.path());
+        self.project = Some(project);
+        self.draft = None;
+        self.log.clear();
+        self.log_next = 0;
+        self.say(format!("Saved {}", folder.display()));
+        self.settings.project = Some(folder);
+        self.save_settings();
+        true
+    }
+
     /// Saves everything that has changed.
     fn save_all(&mut self) -> bool {
+        if self.draft.is_some() {
+            return self.save_draft();
+        }
         let has_changes = self.document.is_dirty();
         if has_changes && self.document.path().is_some() || self.central == Central::Board {
             self.save_board(false);
@@ -544,7 +623,9 @@ impl App {
     }
 
     fn has_changes(&self) -> bool {
-        self.document.is_dirty() || !self.editor.unsaved().is_empty()
+        self.document.is_dirty()
+            || !self.editor.unsaved().is_empty()
+            || self.draft.as_ref().is_some_and(Draft::is_changed)
     }
 
     /// Does something that would lose changes, after asking about them.
@@ -563,12 +644,18 @@ impl App {
                 ctx.send_viewport_cmd(ViewportCommand::Close);
             }
             Next::Open(path) => self.open_project(&path),
+            Next::New { folder, options } => self.start_project(folder, &options),
         }
     }
 
     // --- Other programs ------------------------------------------------------
 
     fn launch(&mut self, launch: Launch) {
+        if self.draft.is_some() {
+            // They would hold on to files that move when the project is saved.
+            let text = "Save the project first (Ctrl+S), so that other programs find it";
+            return self.complain(text);
+        }
         if let Some(launches) = &self.launches {
             let _ = launches.send(launch);
         } else if let Err(error) = launch.start() {
@@ -833,6 +920,9 @@ impl App {
         // Next to the last one, but not among the files of DaisyBench.
         let last = self.settings.projects_folder.clone();
         let beside = || {
+            if let Some(draft) = &self.draft {
+                return draft.destination().parent().map(Path::to_owned);
+            }
             let project = self.project.as_ref()?;
             let folder = project
                 .single_file()
@@ -854,18 +944,13 @@ impl App {
         match wizard.show(ctx) {
             None => {}
             Some(Outcome::Cancel) => self.wizard = None,
-            Some(Outcome::Create { folder, options }) => match options.create(&folder) {
-                Ok(_) => {
-                    self.wizard = None;
-                    self.left = Left::Files;
-                    self.settings.projects_folder = folder.parent().map(Path::to_owned);
-                    self.settings.new_project = options;
-                    self.save_settings();
-                    self.central = Central::Board;
-                    self.proceed(ctx, Next::Open(folder));
-                }
-                Err(error) => wizard.error = Some(error),
-            },
+            Some(Outcome::Create { folder, options }) => {
+                self.wizard = None;
+                self.settings.projects_folder = folder.parent().map(Path::to_owned);
+                self.settings.new_project = options.clone();
+                self.save_settings();
+                self.proceed(ctx, Next::New { folder, options });
+            }
         }
     }
 
@@ -1031,7 +1116,9 @@ impl App {
             });
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let name = self.project.as_ref().map(Project::name);
-                let changed = if self.has_changes() {
+                let changed = if self.draft.is_some() {
+                    "  (not saved yet)"
+                } else if self.has_changes() {
                     "  (unsaved changes)"
                 } else {
                     ""
@@ -1309,8 +1396,12 @@ impl App {
     fn files(&mut self, ui: &mut Ui) {
         let Some(project) = &self.project else { return };
         let folder = project.directory().to_owned();
+        let place = match &self.draft {
+            Some(draft) => format!("Will be saved in {}", draft.destination().display()),
+            None => folder.display().to_string(),
+        };
         ui.add(egui::Label::new(RichText::new(project.name()).strong()).truncate())
-            .on_hover_text(folder.display().to_string());
+            .on_hover_text(place);
         let show = ui.button("Show folder");
         if show
             .on_hover_text("Opens the folder in the Windows Explorer")
@@ -1854,14 +1945,21 @@ impl App {
             if self.document.is_dirty() {
                 names.insert(0, "the board".to_owned());
             }
+            if let (Some(_), Some(project)) = (&self.draft, &self.project) {
+                names = vec![format!("the new project {}", project.name())];
+            }
             ui.label(format!("Not saved yet: {}", names.join(", ")));
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 if ui.button("Save").clicked() {
-                    if self.document.is_dirty() {
-                        self.save_board(false);
+                    if self.draft.is_some() {
+                        decided = self.save_draft();
+                    } else {
+                        if self.document.is_dirty() {
+                            self.save_board(false);
+                        }
+                        decided = self.save_files() && !self.document.is_dirty();
                     }
-                    decided = self.save_files() && !self.document.is_dirty();
                 }
                 if ui.button("Discard changes").clicked() {
                     decided = true;

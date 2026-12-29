@@ -312,7 +312,7 @@
           "const": "led_ma"
         },
         {
-          "description": "Lit pixels on the display `name` at the end.",
+          "description": "Lit pixels on the display, or lit LEDs on the strip or button grid, `name` at\nthe end.",
           "type": "string",
           "const": "lit_pixels"
         }
@@ -570,6 +570,14 @@
               "minimum": 0
             }
           }
+        },
+        "shows": {
+          "description": "Text that must be on a character display at the end, by the display's name.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {}
         }
       },
       "additionalProperties": false,

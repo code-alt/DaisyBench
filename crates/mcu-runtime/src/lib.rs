@@ -35,7 +35,8 @@ pub use firmware::{
     AudioFormat, AudioProcessor, Fault, FaultKind, LoadError, MainLoop, MainState, start,
 };
 pub use io::{
-    I2cDevice, LogLine, LogSource, McuIo, MidiChunk, MidiPort, PIN_COUNT, PinUse, SpiDevice,
+    I2cDevice, LogLine, LogSource, McuIo, MidiChunk, MidiPort, PIN_COUNT, PinUse, PinWatcher,
+    SpiDevice, VoltageSource,
 };
 pub use pins::{PinMismatch, compare_pins};
 pub use project::{Project, ProjectConfig, ProjectError, Watcher};

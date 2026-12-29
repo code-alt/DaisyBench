@@ -48,7 +48,7 @@ foreach ($program in "daisybench", "daisybench-test", "daisybench-live", "daisyb
 }
 
 # Only files that belong to the repository, and of the crates only their guides.
-$files = git ls-files -- README.md LICENSE AGENTS.md CLAUDE.md boards docs firmware schemas "crates/*/README.md"
+$files = git ls-files -- README.md LICENSE AGENTS.md CLAUDE.md docs firmware schemas "crates/*/README.md"
 foreach ($file in $files) {
     $target = Join-Path $package $file
     New-Item -ItemType Directory -Force (Split-Path $target) | Out-Null
@@ -85,13 +85,17 @@ $env:DAISYBENCH_COMPILER = $null
 $env:DAISYBENCH_KIT = $null
 Push-Location $env:TEMP
 try {
-    & "$package\board-check.exe" check "$package\boards\expression_delay.json"
-    if ($LASTEXITCODE -ne 0) { throw "The demo board has problems." }
-    & "$package\daisybench-test.exe" "$package\firmware\expression_delay"
-    if ($LASTEXITCODE -ne 0) { throw "The packaged firmware tests failed." }
-    & "$package\daisybench-flash.exe" build "$package\firmware\expression_delay"
-    if ($LASTEXITCODE -ne 0) { throw "The packaged firmware does not build for the Daisy." }
-    Remove-Item -Recurse -Force "$package\firmware\expression_delay\build"
+    $project = "$Output\test-project"
+    if (Test-Path $project) { Remove-Item -Recurse -Force $project }
+    & "$package\daisybench-test.exe" new $project --starter touch
+    if ($LASTEXITCODE -ne 0) { throw "A new project could not be made." }
+    & "$package\board-check.exe" check "$project\board.json"
+    if ($LASTEXITCODE -ne 0) { throw "The board of a new project has problems." }
+    & "$package\daisybench-test.exe" $project
+    if ($LASTEXITCODE -ne 0) { throw "The tests of a new project failed." }
+    & "$package\daisybench-flash.exe" build $project
+    if ($LASTEXITCODE -ne 0) { throw "A new project does not build for the Daisy." }
+    Remove-Item -Recurse -Force $project
 }
 finally { Pop-Location }
 Get-ChildItem "$package\target\firmware" | Where-Object { -not ($_.PSIsContainer -and $_.Name -like "shim-*") } |

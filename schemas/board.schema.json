@@ -95,6 +95,14 @@
         "farads"
       ]
     },
+    "Cd4021": {
+      "type": "object",
+      "additionalProperties": false
+    },
+    "Cd4051": {
+      "type": "object",
+      "additionalProperties": false
+    },
     "Component": {
       "description": "A part placed on the board.",
       "type": "object",
@@ -196,6 +204,54 @@
           ]
         },
         {
+          "description": "Gate or clock from other gear: 0 V, or `high_volts`. Pins `tip`, `sleeve`.",
+          "type": "object",
+          "properties": {
+            "params": {
+              "$ref": "#/$defs/GateSource"
+            },
+            "type": {
+              "type": "string",
+              "const": "gate_source"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Light sensor (LDR) or force sensor (FSR), whose resistance falls. Pins `1`, `2`.",
+          "type": "object",
+          "properties": {
+            "params": {
+              "$ref": "#/$defs/ResistiveSensor"
+            },
+            "type": {
+              "type": "string",
+              "const": "resistive_sensor"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Two potentiometers and a button. Pins `gnd`, `vcc`, `x`, `y`, `sw`.",
+          "type": "object",
+          "properties": {
+            "params": {
+              "$ref": "#/$defs/Joystick"
+            },
+            "type": {
+              "type": "string",
+              "const": "joystick"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
           "description": "Momentary contact. Pins `1`, `2`.",
           "type": "object",
           "properties": {
@@ -205,6 +261,22 @@
             "type": {
               "type": "string",
               "const": "pushbutton"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Switch that stays where it is put. Pins `a`, `common`, `b`.",
+          "type": "object",
+          "properties": {
+            "params": {
+              "$ref": "#/$defs/ToggleSwitch"
+            },
+            "type": {
+              "type": "string",
+              "const": "toggle_switch"
             }
           },
           "required": [
@@ -260,7 +332,23 @@
           ]
         },
         {
-          "description": "Monochrome OLED. I2C pins: `gnd`, `vcc`, `scl`, `sda`.\nSPI pins: `gnd`, `vcc`, `sck`, `mosi`, `res`, `dc`, `cs`.",
+          "description": "Strip of APA102 (DotStar) RGB LEDs. Pins `gnd`, `vcc`, `sck` (CI), `mosi` (DI).",
+          "type": "object",
+          "properties": {
+            "params": {
+              "$ref": "#/$defs/Dotstar"
+            },
+            "type": {
+              "type": "string",
+              "const": "dotstar"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "OLED display. I2C pins: `gnd`, `vcc`, `scl`, `sda`.\nSPI pins: `gnd`, `vcc`, `sck`, `mosi`, `res`, `dc`, `cs`.",
           "type": "object",
           "properties": {
             "params": {
@@ -269,6 +357,102 @@
             "type": {
               "type": "string",
               "const": "ssd1306"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Character display with 2 lines of 16, used with 4 data lines.\nPins `gnd`, `vcc`, `vo`, `rs`, `rw`, `en`, `d4` to `d7`.",
+          "type": "object",
+          "properties": {
+            "params": {
+              "$ref": "#/$defs/Hd44780"
+            },
+            "type": {
+              "type": "string",
+              "const": "hd44780"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "A sensor module that is simulated. Pins `gnd`, `vcc`, `scl`, `sda`.",
+          "type": "object",
+          "properties": {
+            "params": {
+              "$ref": "#/$defs/I2cSensor"
+            },
+            "type": {
+              "type": "string",
+              "const": "i2c_sensor"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "CD4051 or 74HC4051: connects one of 8 analog inputs to `common`.\nPins `x0` to `x7`, `common`, `a`, `b`, `c`, `inh`, `vcc`, `gnd`, `vee`.",
+          "type": "object",
+          "properties": {
+            "params": {
+              "$ref": "#/$defs/Cd4051"
+            },
+            "type": {
+              "type": "string",
+              "const": "cd4051"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Shift register for 8 inputs. Pins `p1` to `p8`, `ser`, `clk`, `latch`, `q8`,\n`vcc`, `gnd`. `q8` goes to the Daisy, or to `ser` of the one before it.",
+          "type": "object",
+          "properties": {
+            "params": {
+              "$ref": "#/$defs/Cd4021"
+            },
+            "type": {
+              "type": "string",
+              "const": "cd4021"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "74HC595 shift register for 8 outputs. Pins `qa` to `qh`, `ser`, `srclk`, `rclk`,\n`clr`, `oe`, `qh2` (to `ser` of the next one), `vcc`, `gnd`.",
+          "type": "object",
+          "properties": {
+            "params": {
+              "$ref": "#/$defs/Hc595"
+            },
+            "type": {
+              "type": "string",
+              "const": "hc595"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "16 more GPIO pins by I2C. Pins `gnd`, `vcc`, `scl`, `sda`, `a0` to `a7`, `b0` to `b7`.",
+          "type": "object",
+          "properties": {
+            "params": {
+              "$ref": "#/$defs/Mcp23017"
+            },
+            "type": {
+              "type": "string",
+              "const": "mcp23017"
             }
           },
           "required": [
@@ -373,6 +557,46 @@
         "spi"
       ]
     },
+    "DisplayController": {
+      "description": "The chip that drives an OLED display.",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "sh1106"
+          ]
+        },
+        {
+          "description": "Or SSD1309.",
+          "type": "string",
+          "const": "ssd1306"
+        },
+        {
+          "description": "16 levels of grey, up to 128 x 128. SPI only.",
+          "type": "string",
+          "const": "ssd1327"
+        },
+        {
+          "description": "Colour, up to 128 x 128. SPI only.",
+          "type": "string",
+          "const": "ssd1351"
+        }
+      ]
+    },
+    "Dotstar": {
+      "type": "object",
+      "properties": {
+        "count": {
+          "description": "Number of LEDs, up to 64.",
+          "type": "integer",
+          "format": "uint16",
+          "default": 8,
+          "maximum": 65535,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
     "ExpressionPedal": {
       "type": "object",
       "properties": {
@@ -386,6 +610,22 @@
           "type": "number",
           "format": "double",
           "default": 0.0
+        }
+      },
+      "additionalProperties": false
+    },
+    "GateSource": {
+      "type": "object",
+      "properties": {
+        "high_volts": {
+          "type": "number",
+          "format": "double",
+          "default": 5.0
+        },
+        "output_ohms": {
+          "type": "number",
+          "format": "double",
+          "default": 1000.0
         }
       },
       "additionalProperties": false
@@ -545,6 +785,14 @@
         }
       ]
     },
+    "Hc595": {
+      "type": "object",
+      "additionalProperties": false
+    },
+    "Hd44780": {
+      "type": "object",
+      "additionalProperties": false
+    },
     "I2cDevice": {
       "type": "object",
       "properties": {
@@ -580,6 +828,36 @@
         "address"
       ]
     },
+    "I2cSensor": {
+      "type": "object",
+      "properties": {
+        "address": {
+          "description": "7-bit address, if it is not the usual one.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint8",
+          "default": null,
+          "maximum": 255,
+          "minimum": 0
+        },
+        "model": {
+          "$ref": "#/$defs/SensorModel",
+          "default": "mpr121"
+        },
+        "onboard_pullup_ohms": {
+          "description": "Pull-ups from `scl`/`sda` to `vcc` fitted on the module, if any.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "default": 10000.0
+        }
+      },
+      "additionalProperties": false
+    },
     "JackDirection": {
       "oneOf": [
         {
@@ -593,6 +871,22 @@
           "const": "output"
         }
       ]
+    },
+    "Joystick": {
+      "type": "object",
+      "properties": {
+        "bounce_ms": {
+          "type": "number",
+          "format": "double",
+          "default": 5.0
+        },
+        "ohms": {
+          "type": "number",
+          "format": "double",
+          "default": 10000.0
+        }
+      },
+      "additionalProperties": false
     },
     "Led": {
       "type": "object",
@@ -624,6 +918,29 @@
           "const": "cathode"
         }
       ]
+    },
+    "Mcp23017": {
+      "type": "object",
+      "properties": {
+        "address": {
+          "description": "7-bit address, 0x20 to 0x27.",
+          "type": "integer",
+          "format": "uint8",
+          "default": 39,
+          "maximum": 255,
+          "minimum": 0
+        },
+        "onboard_pullup_ohms": {
+          "description": "Pull-ups from `scl`/`sda` to `vcc` fitted on the module, if any.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "default": 10000.0
+        }
+      },
+      "additionalProperties": false
     },
     "McuInstance": {
       "description": "The MCU module and how firmware configures its pins.",
@@ -803,6 +1120,22 @@
         "y"
       ]
     },
+    "PotStyle": {
+      "description": "What a potentiometer looks like.",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "rotary"
+          ]
+        },
+        {
+          "description": "A fader.",
+          "type": "string",
+          "const": "slider"
+        }
+      ]
+    },
     "Potentiometer": {
       "type": "object",
       "properties": {
@@ -810,6 +1143,9 @@
           "type": "number",
           "format": "double",
           "default": 10000.0
+        },
+        "style": {
+          "$ref": "#/$defs/PotStyle"
         },
         "taper": {
           "$ref": "#/$defs/Taper",
@@ -839,6 +1175,36 @@
         "normally_closed": {
           "type": "boolean",
           "default": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "ResistiveKind": {
+      "description": "What a resistive sensor reacts to.",
+      "type": "string",
+      "enum": [
+        "light",
+        "force"
+      ]
+    },
+    "ResistiveSensor": {
+      "type": "object",
+      "properties": {
+        "max_ohms": {
+          "description": "In the dark, or untouched.",
+          "type": "number",
+          "format": "double",
+          "default": 500000.0
+        },
+        "min_ohms": {
+          "description": "In bright light, or under full force.",
+          "type": "number",
+          "format": "double",
+          "default": 1000.0
+        },
+        "senses": {
+          "$ref": "#/$defs/ResistiveKind",
+          "default": "light"
         }
       },
       "additionalProperties": false
@@ -890,6 +1256,40 @@
       },
       "additionalProperties": false
     },
+    "SensorModel": {
+      "oneOf": [
+        {
+          "description": "12 touch pads.",
+          "type": "string",
+          "const": "mpr121"
+        },
+        {
+          "description": "Acceleration, rotation and magnetic field.",
+          "type": "string",
+          "const": "icm20948"
+        },
+        {
+          "description": "Distance, colour and gestures.",
+          "type": "string",
+          "const": "apds9960"
+        },
+        {
+          "description": "Air pressure and temperature.",
+          "type": "string",
+          "const": "dps310"
+        },
+        {
+          "description": "Magnetic field in three directions.",
+          "type": "string",
+          "const": "tlv493d"
+        },
+        {
+          "description": "16 buttons with RGB lights.",
+          "type": "string",
+          "const": "neotrellis"
+        }
+      ]
+    },
     "SpiDevice": {
       "type": "object",
       "properties": {
@@ -926,6 +1326,9 @@
         "bus": {
           "$ref": "#/$defs/DisplayBus",
           "default": "i2c"
+        },
+        "controller": {
+          "$ref": "#/$defs/DisplayController"
         },
         "height": {
           "type": "integer",
@@ -971,6 +1374,25 @@
         "log",
         "reverse_log"
       ]
+    },
+    "ToggleSwitch": {
+      "type": "object",
+      "properties": {
+        "bounce_ms": {
+          "type": "number",
+          "format": "double",
+          "default": 5.0
+        },
+        "positions": {
+          "description": "2, or 3 with a position in the middle that connects nothing.",
+          "type": "integer",
+          "format": "uint8",
+          "default": 2,
+          "maximum": 255,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
     }
   }
 }

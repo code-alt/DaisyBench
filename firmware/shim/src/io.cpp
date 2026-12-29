@@ -108,6 +108,8 @@ struct AdcState
     /** What DMA fills on hardware; firmware may hold pointers into it. */
     uint16_t value[DSY_ADC_MAX_CHANNELS];
     uint16_t mux_value[DSY_ADC_MAX_CHANNELS][kMaxMuxChannels];
+    uint8_t  mux_channels[DSY_ADC_MAX_CHANNELS];
+    uint16_t mux_select[DSY_ADC_MAX_CHANNELS][3];
 } adc_state;
 
 size_t AdcChannel(uint8_t chn)
@@ -144,7 +146,12 @@ void AdcHandle::Init(AdcChannelConfig* cfg, size_t num_channels, OverSampling ov
     oversampling_ = ovs;
     num_channels_ = num_channels < DSY_ADC_MAX_CHANNELS ? num_channels : DSY_ADC_MAX_CHANNELS;
     for(size_t i = 0; i < num_channels_; i++)
-        adc_state.pin[i] = PinId(cfg[i].pin_.GetConfig().pin);
+    {
+        adc_state.pin[i]          = PinId(cfg[i].pin_.GetConfig().pin);
+        adc_state.mux_channels[i] = cfg[i].mux_channels_;
+        for(size_t bit = 0; cfg[i].mux_channels_ && bit < 3; bit++)
+            adc_state.mux_select[i][bit] = PinId(cfg[i].mux_pin_[bit].GetConfig().pin);
+    }
     adc_state.channel_count = num_channels_;
 }
 
@@ -415,15 +422,24 @@ void RefreshAdc()
     using daisy::adc_state;
     if(!host || !adc_state.running)
         return;
+    // The main loop and the audio callback would switch each other's multiplexers.
+    static std::atomic_flag busy = ATOMIC_FLAG_INIT;
+    if(busy.test_and_set())
+        return;
     const size_t count = adc_state.channel_count;
     for(size_t i = 0; i < count; i++)
     {
         const uint16_t value = host->adc_read(host->context, adc_state.pin[i]);
         adc_state.value[i]   = value;
-        // Multiplexers are not simulated: every input sees the pin itself.
-        for(uint16_t& mux_value : adc_state.mux_value[i])
-            mux_value = value;
+        for(size_t input = 0; input < adc_state.mux_channels[i]; input++)
+        {
+            for(size_t bit = 0; bit < 3; bit++)
+                if(adc_state.mux_select[i][bit] != DB_NO_PIN)
+                    host->pin_write(host->context, adc_state.mux_select[i][bit], input >> bit & 1);
+            adc_state.mux_value[i][input] = host->adc_read(host->context, adc_state.pin[i]);
+        }
     }
+    busy.clear();
 }
 
 void RunDac(uint64_t now_us)

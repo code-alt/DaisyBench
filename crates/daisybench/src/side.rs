@@ -5,9 +5,11 @@ use std::collections::{BTreeMap, VecDeque};
 
 use board_core::kicad::parse_quantity;
 use board_core::parts::{
-    AudioJack, Capacitor, CvSource, DisplayBus, ExpressionPedal, Generic, GenericPin, I2cDevice,
-    JackDirection, Led, LedCommon, Potentiometer, Pushbutton, Resistor, RgbLed, RotaryEncoder,
-    SpiDevice, Ssd1306, Taper,
+    AudioJack, Capacitor, Cd4021, Cd4051, CvSource, DisplayBus, DisplayController, Dotstar,
+    ExpressionPedal, GateSource, Generic, GenericPin, Hc595, Hd44780, I2cDevice, I2cSensor,
+    JackDirection, Joystick, Led, LedCommon, Mcp23017, PotStyle, Potentiometer, Pushbutton,
+    ResistiveKind, ResistiveSensor, Resistor, RgbLed, RotaryEncoder, SensorModel, SpiDevice,
+    Ssd1306, Taper, ToggleSwitch,
 };
 use board_core::resolve::Owner;
 use board_core::{McuPinKind, PartKind, PinConfig, PinMode, PinRef, Pull};
@@ -81,24 +83,59 @@ fn catalog() -> Vec<(&'static str, Vec<PartKind>)> {
         name: name.to_owned(),
         role: Default::default(),
     };
+    let slider = Potentiometer {
+        style: PotStyle::Slider,
+        ..Default::default()
+    };
+    let force = ResistiveSensor {
+        senses: ResistiveKind::Force,
+        ..Default::default()
+    };
+    let module = |model| {
+        PartKind::I2cSensor(I2cSensor {
+            model,
+            ..Default::default()
+        })
+    };
+    let mut sensors = vec![
+        PartKind::ResistiveSensor(ResistiveSensor::default()),
+        PartKind::ResistiveSensor(force),
+    ];
+    sensors.extend(SensorModel::ALL.map(module));
     vec![
         (
             "Controls",
             vec![
                 PartKind::Potentiometer(Potentiometer::default()),
+                PartKind::Potentiometer(slider),
+                PartKind::Pushbutton(Pushbutton::default()),
+                PartKind::ToggleSwitch(ToggleSwitch::default()),
+                PartKind::RotaryEncoder(RotaryEncoder::default()),
+                PartKind::Joystick(Joystick::default()),
                 PartKind::ExpressionPedal(ExpressionPedal::default()),
                 PartKind::CvSource(CvSource::default()),
-                PartKind::Pushbutton(Pushbutton::default()),
-                PartKind::RotaryEncoder(RotaryEncoder::default()),
+                PartKind::GateSource(GateSource::default()),
             ],
         ),
+        ("Sensors", sensors),
         (
             "Indicators",
             vec![
                 PartKind::Led(Led::default()),
                 PartKind::RgbLed(RgbLed::default()),
+                PartKind::Dotstar(Dotstar::default()),
                 PartKind::Ssd1306(Ssd1306::default()),
                 PartKind::Ssd1306(spi_display),
+                PartKind::Hd44780(Hd44780::default()),
+            ],
+        ),
+        (
+            "More pins",
+            vec![
+                PartKind::Cd4051(Cd4051::default()),
+                PartKind::Cd4021(Cd4021::default()),
+                PartKind::Hc595(Hc595::default()),
+                PartKind::Mcp23017(Mcp23017::default()),
             ],
         ),
         (
@@ -692,24 +729,22 @@ fn controls(ui: &mut Ui, document: &Document, bench: &mut Bench) {
         ui.horizontal(|ui| {
             let mut value = panel.value(index);
             match control.kind {
-                ControlKind::Knob | ControlKind::Cv { .. } => {
+                ControlKind::Knob | ControlKind::Range { .. } => {
                     let mut slider = Slider::new(&mut value, 0.0..=1.0)
                         .custom_formatter(|v, _| format!("{:.0} %", 100.0 * v))
                         .custom_parser(|text| {
                             let percent: f64 = text.trim_end_matches(['%', ' ']).parse().ok()?;
                             Some(percent / 100.0)
                         });
-                    if let ControlKind::Cv {
-                        min_volts,
-                        max_volts,
-                    } = control.kind
-                    {
-                        let span = max_volts - min_volts;
+                    if let ControlKind::Range { min, max, unit } = control.kind {
+                        let span = max - min;
                         slider = slider
-                            .custom_formatter(move |v, _| format!("{:.2} V", min_volts + v * span))
+                            .custom_formatter(move |v, _| {
+                                theme::reading(min + v * span, span, unit)
+                            })
                             .custom_parser(move |text| {
-                                let volts: f64 = text.trim_end_matches(['V', ' ']).parse().ok()?;
-                                Some((volts - min_volts) / span)
+                                let number = text.trim().trim_end_matches(unit).trim();
+                                Some((number.parse::<f64>().ok()? - min) / span)
                             });
                     }
                     if ui.add_enabled(lane.is_none(), slider).changed() {
@@ -720,6 +755,16 @@ fn controls(ui: &mut Ui, document: &Document, bench: &mut Bench) {
                     let mut pressed = value >= 0.5;
                     if ui.toggle_value(&mut pressed, "Pressed").changed() {
                         panel.set(index, f64::from(u8::from(pressed)));
+                    }
+                }
+                ControlKind::Toggle { positions } => {
+                    for (end, title) in [(0.0, "a"), (0.5, "Off"), (1.0, "b")] {
+                        if positions < 3 && end == 0.5 {
+                            continue;
+                        }
+                        if ui.selectable_label(value == end, title).clicked() {
+                            panel.set(index, end);
+                        }
                     }
                 }
                 ControlKind::Encoder => {
@@ -752,8 +797,11 @@ fn control_label(document: &Document, component: usize, name: &str) -> String {
     let Some(part) = board.components.get(component) else {
         return String::new();
     };
-    if name.contains('.') {
+    if name.ends_with(".switch") {
         return "press".to_owned();
+    }
+    if name.contains('.') {
+        return part_title(&part.part).to_owned();
     }
     let caption = canvas::caption(document, Owner::Part(component));
     if caption.is_empty() {
@@ -906,6 +954,8 @@ fn parameters(ui: &mut Ui, part: &mut PartKind) {
         PartKind::Resistor(p) => quantity(ui, "Resistance", &mut p.ohms, "Ω"),
         PartKind::Capacitor(p) => quantity(ui, "Capacitance", &mut p.farads, "F"),
         PartKind::Potentiometer(p) => {
+            let styles = [(PotStyle::Rotary, "Knob"), (PotStyle::Slider, "Slider")];
+            choice(ui, "Looks like", &mut p.style, &styles);
             quantity(ui, "Resistance", &mut p.ohms, "Ω");
             let tapers = [
                 (Taper::Linear, "Linear"),
@@ -923,6 +973,54 @@ fn parameters(ui: &mut Ui, part: &mut PartKind) {
             number(ui, "Highest", &mut p.max_volts, 0.05, " V");
             quantity(ui, "Output resistance", &mut p.output_ohms, "Ω");
         }
+        PartKind::GateSource(p) => {
+            number(ui, "High level", &mut p.high_volts, 0.05, " V");
+            quantity(ui, "Output resistance", &mut p.output_ohms, "Ω");
+        }
+        PartKind::ResistiveSensor(p) => {
+            let kinds = [
+                (ResistiveKind::Light, "Light"),
+                (ResistiveKind::Force, "Force"),
+            ];
+            choice(ui, "Reacts to", &mut p.senses, &kinds);
+            let (dark, bright) = match p.senses {
+                ResistiveKind::Light => ("In the dark", "In bright light"),
+                ResistiveKind::Force => ("Untouched", "Pressed hard"),
+            };
+            quantity(ui, dark, &mut p.max_ohms, "Ω");
+            quantity(ui, bright, &mut p.min_ohms, "Ω");
+        }
+        PartKind::Joystick(p) => {
+            quantity(ui, "Resistance", &mut p.ohms, "Ω");
+            number(ui, "Bounces for", &mut p.bounce_ms, 0.1, " ms");
+        }
+        PartKind::ToggleSwitch(p) => {
+            let kinds = [(2, "On – on"), (3, "On – off – on")];
+            choice(ui, "Positions", &mut p.positions, &kinds);
+            number(ui, "Bounces for", &mut p.bounce_ms, 0.1, " ms");
+        }
+        PartKind::Dotstar(p) => {
+            ui.label("LEDs");
+            ui.add(DragValue::new(&mut p.count).range(1..=64));
+            ui.end_row();
+        }
+        PartKind::I2cSensor(p) => {
+            let models = SensorModel::ALL.map(|model| (model, model.title()));
+            let before = p.model;
+            choice(ui, "Module", &mut p.model, &models);
+            if p.model != before {
+                p.address = None;
+            }
+            let mut chosen = p.address();
+            address(ui, &mut chosen);
+            p.address = (chosen != p.model.default_address()).then_some(chosen);
+            pullups(ui, &mut p.onboard_pullup_ohms);
+        }
+        PartKind::Mcp23017(p) => {
+            address(ui, &mut p.address);
+            pullups(ui, &mut p.onboard_pullup_ohms);
+        }
+        PartKind::Hd44780(_) | PartKind::Cd4051(_) | PartKind::Cd4021(_) | PartKind::Hc595(_) => {}
         PartKind::Pushbutton(p) => {
             ui.label("Normally closed");
             ui.checkbox(&mut p.normally_closed, "");
@@ -955,11 +1053,32 @@ fn parameters(ui: &mut Ui, part: &mut PartKind) {
             quantity(ui, "Built-in resistors", &mut p.series_ohms, "Ω");
         }
         PartKind::Ssd1306(p) => {
-            let buses = [(DisplayBus::I2c, "I2C"), (DisplayBus::Spi, "SPI")];
-            choice(ui, "Bus", &mut p.bus, &buses);
-            let sizes = [((128, 64), "128 × 64"), ((128, 32), "128 × 32")];
+            let chips = [
+                (DisplayController::Ssd1306, "SSD1306, SSD1309"),
+                (DisplayController::Sh1106, "SH1106"),
+                (DisplayController::Ssd1327, "SSD1327 (grey)"),
+                (DisplayController::Ssd1351, "SSD1351 (colour)"),
+            ];
+            choice(ui, "Controller", &mut p.controller, &chips);
+            let is_square = matches!(
+                p.controller,
+                DisplayController::Ssd1327 | DisplayController::Ssd1351
+            );
             let mut size = (p.width, p.height);
-            choice(ui, "Size", &mut size, &sizes);
+            if is_square {
+                p.bus = DisplayBus::Spi;
+                let sizes = [((128, 128), "128 × 128"), ((128, 96), "128 × 96")];
+                if !sizes.iter().any(|(known, _)| *known == size) {
+                    size = (128, 128);
+                }
+                choice(ui, "Size", &mut size, &sizes);
+            } else {
+                let buses = [(DisplayBus::I2c, "I2C"), (DisplayBus::Spi, "SPI")];
+                choice(ui, "Bus", &mut p.bus, &buses);
+                let sizes = [((128, 64), "128 × 64"), ((128, 32), "128 × 32")];
+                size.1 = size.1.min(64);
+                choice(ui, "Size", &mut size, &sizes);
+            }
             (p.width, p.height) = size;
             if p.bus == DisplayBus::I2c {
                 address(ui, &mut p.address);
@@ -1024,7 +1143,7 @@ mod tests {
                 document.add(part, at(0.0, 0.0));
             }
         }
-        assert_eq!(kinds.len(), 14, "all kinds of parts are offered");
+        assert_eq!(kinds.len(), 25, "all kinds of parts are offered");
         assert_eq!(document.findings().structure, []);
     }
 

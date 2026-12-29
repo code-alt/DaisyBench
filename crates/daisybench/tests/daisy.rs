@@ -232,7 +232,7 @@ fn printed_text_appears_in_the_log() {
     let daisy = SimulatedDaisy::new();
     let port = "COM7".to_owned();
     daisy.set_board(Board::Printing { port });
-    let mut window = start(&repository().join("firmware/expression_delay"), &daisy);
+    let mut window = start(&repository().join("tests/bench"), &daisy);
     window.state_mut().show(Lower::Log);
     window.state_mut().show_central(Central::Board);
     daisy.print("cutoff 42\r\n");

@@ -14,10 +14,10 @@ cargo build --release -p daisy-link
 cargo test -p daisy-link
 
 # Does it compile, and does it fit? Needs no Daisy
-target\release\daisybench-flash build firmware\expression_delay
+target\release\daisybench-flash build C:\synths\my-delay
 
 # Put it on a Daisy
-target\release\daisybench-flash send firmware\expression_delay
+target\release\daisybench-flash send C:\synths\my-delay
 target\release\daisybench-flash --help
 ```
 

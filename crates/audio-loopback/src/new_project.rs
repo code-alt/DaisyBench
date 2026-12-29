@@ -28,6 +28,7 @@ pub enum Starter {
     Delay,
     Drums,
     Looper,
+    Touch,
     Pod,
     /// A Pod with nothing left out but the program.
     PodBare,
@@ -49,7 +50,7 @@ macro_rules! template {
 }
 
 impl Starter {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Volume,
         Self::Bare,
         Self::Tone,
@@ -57,6 +58,7 @@ impl Starter {
         Self::Delay,
         Self::Drums,
         Self::Looper,
+        Self::Touch,
         Self::Pod,
         Self::PodBare,
         Self::PodSynth,
@@ -72,6 +74,7 @@ impl Starter {
             Self::Delay => "delay",
             Self::Drums => "drums",
             Self::Looper => "looper",
+            Self::Touch => "touch",
             Self::Pod => "pod",
             Self::PodBare => "pod-bare",
             Self::PodSynth => "pod-synth",
@@ -87,6 +90,7 @@ impl Starter {
             Self::Delay => "Delay",
             Self::Drums => "Drum machine",
             Self::Looper => "Looper",
+            Self::Touch => "Touch synth",
             Self::Pod => "Tour of the Pod",
         }
     }
@@ -100,6 +104,7 @@ impl Starter {
             Self::Delay => "echoes, with three knobs",
             Self::Drums => "patterns to change in the code",
             Self::Looper => "records up to a minute, with two buttons",
+            Self::Touch => "twelve touch pads and two knobs",
             Self::Pod => "every knob, button and light does something",
             Self::PodBare => "all of the Pod, and silence",
             Self::PodSynth => "played by MIDI or with the buttons",
@@ -130,6 +135,7 @@ impl Starter {
             Self::Delay => template!("delay"),
             Self::Drums => template!("drums"),
             Self::Looper => template!("looper"),
+            Self::Touch => template!("touch"),
             Self::Pod => template!("pod"),
             Self::PodBare => template!("pod_bare", "pod"),
             Self::PodSynth => template!("pod_synth", "pod"),

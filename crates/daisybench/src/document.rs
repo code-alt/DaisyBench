@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
-use board_core::parts::DisplayBus;
+use board_core::parts::{DisplayBus, PotStyle, ResistiveKind};
 use board_core::resolve::Owner;
 use board_core::schema::{McuInstance, Placement};
 use board_core::{
@@ -148,6 +148,15 @@ impl Document {
 
     pub fn path(&self) -> Option<&Path> {
         self.path.as_deref()
+    }
+
+    /// Follows a project to another folder.
+    pub fn moved(&mut self, from: &Path, to: &Path) {
+        if let Some(path) = &mut self.path
+            && let Ok(rest) = path.strip_prefix(from)
+        {
+            *path = to.join(rest);
+        }
     }
 
     pub fn is_dirty(&self) -> bool {
@@ -708,12 +717,21 @@ fn reference_prefix(part: &PartKind) -> &'static str {
         PartKind::Potentiometer(_) => "RV",
         PartKind::ExpressionPedal(_) => "EXP",
         PartKind::CvSource(_) => "CV",
-        PartKind::Pushbutton(_) => "SW",
+        PartKind::GateSource(_) => "GATE",
+        PartKind::ResistiveSensor(_) => "RS",
+        PartKind::Joystick(_) => "JOY",
+        PartKind::Pushbutton(_) | PartKind::ToggleSwitch(_) => "SW",
         PartKind::RotaryEncoder(_) => "ENC",
         PartKind::Led(_) => "D",
-        PartKind::RgbLed(_) => "LED",
-        PartKind::Ssd1306(_) => "DS",
-        PartKind::I2cDevice(_) | PartKind::SpiDevice(_) => "IC",
+        PartKind::RgbLed(_) | PartKind::Dotstar(_) => "LED",
+        PartKind::Ssd1306(_) | PartKind::Hd44780(_) => "DS",
+        PartKind::I2cSensor(_) => "S",
+        PartKind::I2cDevice(_)
+        | PartKind::SpiDevice(_)
+        | PartKind::Cd4051(_)
+        | PartKind::Cd4021(_)
+        | PartKind::Hc595(_)
+        | PartKind::Mcp23017(_) => "IC",
         PartKind::AudioJack(_) => "J",
         PartKind::Generic(_) => "X",
     }
@@ -724,13 +742,28 @@ pub fn part_title(part: &PartKind) -> &'static str {
     match part {
         PartKind::Resistor(_) => "Resistor",
         PartKind::Capacitor(_) => "Capacitor",
+        PartKind::Potentiometer(p) if p.style == PotStyle::Slider => "Slider",
         PartKind::Potentiometer(_) => "Potentiometer",
         PartKind::ExpressionPedal(_) => "Expression pedal",
         PartKind::CvSource(_) => "CV source",
+        PartKind::GateSource(_) => "Gate source",
+        PartKind::ResistiveSensor(p) => match p.senses {
+            ResistiveKind::Light => "Light sensor (LDR)",
+            ResistiveKind::Force => "Force sensor (FSR)",
+        },
+        PartKind::Joystick(_) => "Joystick",
         PartKind::Pushbutton(_) => "Button",
+        PartKind::ToggleSwitch(_) => "Toggle switch",
         PartKind::RotaryEncoder(_) => "Rotary encoder",
         PartKind::Led(_) => "LED",
         PartKind::RgbLed(_) => "RGB LED",
+        PartKind::Dotstar(_) => "LED strip (APA102)",
+        PartKind::Hd44780(_) => "Text display (LCD)",
+        PartKind::I2cSensor(p) => p.model.title(),
+        PartKind::Cd4051(_) => "Multiplexer (4051)",
+        PartKind::Cd4021(_) => "8 inputs (4021)",
+        PartKind::Hc595(_) => "8 outputs (74HC595)",
+        PartKind::Mcp23017(_) => "16 pins (MCP23017)",
         PartKind::Ssd1306(p) if p.bus == DisplayBus::Spi => "OLED display (SPI)",
         PartKind::Ssd1306(_) => "OLED display",
         PartKind::I2cDevice(_) => "I2C device",

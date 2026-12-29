@@ -7,11 +7,18 @@
 
 mod automation;
 mod contacts;
+mod lcd;
+mod lights;
+mod logic;
 mod registers;
+mod screen;
+mod sensors;
 mod ssd1306;
 mod workbench;
 
 pub use automation::{Automation, Curve, UnknownControl, Waveform};
+pub use lcd::Lcd;
+pub use lights::Lights;
 pub use registers::{RegisterFile, SpiRecorder};
-pub use ssd1306::{Frame, Ssd1306};
+pub use screen::{Frame, Screen};
 pub use workbench::{Control, ControlKind, Panel, Workbench};

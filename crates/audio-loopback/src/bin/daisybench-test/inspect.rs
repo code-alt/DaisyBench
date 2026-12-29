@@ -215,6 +215,17 @@ fn report(
             (name.clone(), entry)
         })
         .collect();
+    let texts: Map<String, Value> = (run.texts.iter())
+        .map(|(name, lines)| (name.clone(), json!(lines)))
+        .collect();
+    let lights: Map<String, Value> = (run.lights.iter())
+        .map(|(name, colors)| {
+            let hex = colors
+                .iter()
+                .map(|[r, g, b]| format!("#{r:02x}{g:02x}{b:02x}"));
+            (name.clone(), hex.collect())
+        })
+        .collect();
     let volts: Map<String, Value> = (run.nets.iter())
         .map(|(name, volts)| (name.clone(), json!(volts.and_then(tidy))))
         .collect();
@@ -253,6 +264,8 @@ fn report(
         "controls": controls,
         "leds": leds,
         "displays": displays,
+        "text_displays": texts,
+        "lights": lights,
         "net_volts": volts,
         "pins": pins,
         "printed": last(&run.printed),
@@ -326,6 +339,11 @@ fn print_text(report: &Value) {
     for (name, led) in entries("leds") {
         println!("  {name:<12}  {}", number(&led["ma"], "mA"));
     }
+    for (name, colors) in entries("lights") {
+        let colors = colors.as_array().into_iter().flatten();
+        let colors: Vec<_> = colors.filter_map(Value::as_str).collect();
+        println!("  {name:<12}  {}", colors.join(" "));
+    }
     println!("\nPins");
     for (name, pin) in entries("pins") {
         println!(
@@ -338,6 +356,12 @@ fn print_text(report: &Value) {
     println!("\nNets");
     for (name, volts) in entries("net_volts") {
         println!("  {name:<12}  {}", number(volts, "V"));
+    }
+    for (name, lines) in entries("text_displays") {
+        println!("\nDisplay {name}");
+        for line in lines.as_array().into_iter().flatten() {
+            println!("  {}", line.as_str().unwrap_or_default());
+        }
     }
     for (name, display) in entries("displays") {
         println!("\nDisplay {name}: {} pixels lit", display["lit_pixels"]);

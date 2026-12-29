@@ -1,0 +1,30 @@
+{
+  "tests": [
+    {
+      "name": "it is silent until a pad is touched",
+      "checks": [{ "measure": "peak_db", "max": -90 }]
+    },
+    {
+      "name": "pad 9 plays an A",
+      "controls": { "S1.9": 1 },
+      "checks": [
+        { "measure": "frequency", "from": 0.3, "min": 438, "max": 442 },
+        { "measure": "peak_db", "from": 0.3, "min": -30, "max": -6 }
+      ]
+    },
+    {
+      "name": "two pads play together",
+      "controls": { "S1.0": 1, "S1.7": 1 },
+      "checks": [
+        { "measure": "tone_db", "hz": 261.6, "from": 0.4, "min": -35 },
+        { "measure": "tone_db", "hz": 392, "from": 0.4, "min": -35 }
+      ]
+    },
+    {
+      "name": "notes end when the pad is let go",
+      "controls": { "RV2": 0 },
+      "automation": { "S1.0": { "points": [[0, 1], [0.4, 1], [0.41, 0]] } },
+      "checks": [{ "measure": "peak_db", "from": 0.8, "max": -70 }]
+    }
+  ]
+}

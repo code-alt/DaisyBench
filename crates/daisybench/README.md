@@ -9,17 +9,17 @@ and instruments to look at both.
 cargo build --release -p daisybench
 cargo test -p daisybench
 
-# The last project, or the demo the first time
+# The last project, or a small synth the first time
 cargo run --release -p daisybench
 
 # A project of your own: a folder with C++ source code, or one .cpp file
 cargo run --release -p daisybench -- C:\synths\my-delay
 
 # Without opening an audio device
-cargo run --release -p daisybench -- firmware\expression_delay --silent
+cargo run --release -p daisybench -- C:\synths\my-delay --silent
 
 # A picture of the window, for documentation or for an AI that cannot see it
-cargo run --release -p daisybench -- firmware\expression_delay --screenshot board.png
+cargo run --release -p daisybench -- C:\synths\my-delay --screenshot board.png
 ```
 
 The program is `target\release\daisybench.exe`. It builds firmware for the simulation with
@@ -30,8 +30,11 @@ it.
 ## A first project
 
 1. File > New project (Ctrl+N). Give it a name, and choose what it starts with:
-   for a Seed, a volume knob, tone, synth, delay, drum machine or looper; for a Daisy Pod,
+   for a Seed, a volume knob, tone, synth, delay, drum machine, looper or touch synth; for a Daisy Pod,
    a tour of it or a synth; or for either, a bare board with firmware that is silent.
+
+   It is only saved when you press Ctrl+S. Until then, it is in a temporary folder that
+   disappears when you close it.
 
    Every project has a `main.cpp`, a `board.json`, and a `daisybench.json` that
    names the board. The rest is up to you: tests, a guide for AI tools
@@ -94,7 +97,9 @@ corrected when you open the project here.
 | See or change properties | Click a part, a pin or a wire |
 | Delete | Select it and press Delete |
 | Turn a knob | Drag up or down, or use the mouse wheel; Shift for small steps, double click for the middle |
-| Press a button | Hold the mouse on it; right-click to keep it down |
+| Press a button or touch pad | Hold the mouse on it; right-click to keep it down |
+| Flip a switch | Click it |
+| Change what a sensor measures | Drag its bar, or use the Controls tab |
 | Move around | Drag the background, zoom with the wheel |
 | Undo, redo, save | Ctrl+Z, Ctrl+Y, Ctrl+S |
 | Start or open a project | Ctrl+N, Ctrl+O |
@@ -138,7 +143,7 @@ View > Lock the board leaves only the controls movable.
 | `canvas.rs`, `canvas/` | drawing and operating the board |
 | `footprint.rs` | sizes and pin positions of parts |
 | `side.rs` | the list of parts and the panel on the right |
-| `wizard.rs` | the dialog for a new project |
+| `wizard.rs`, `draft.rs` | the dialog for a new project, and projects that are not saved yet |
 | `files.rs`, `system.rs` | the list of files, and opening them in other programs |
 | `editor.rs` | the code editor |
 | `daisy.rs` | the panel for a real Daisy, by way of [daisy-link](../daisy-link/README.md) |

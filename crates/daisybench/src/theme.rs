@@ -103,6 +103,16 @@ pub fn parse_color(text: &str) -> Option<Color32> {
     Color32::from_hex(named).ok()
 }
 
+/// What a sensor measures, with as many digits as its range deserves.
+pub fn reading(value: f64, span: f64, unit: &str) -> String {
+    let digits = match span {
+        ..20.0 => 2,
+        ..200.0 => 1,
+        _ => 0,
+    };
+    format!("{value:.digits$} {unit}").trim_end().to_owned()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -116,7 +126,7 @@ mod tests {
 
     #[test]
     fn nets_get_different_colours() {
-        let names = ["TIME", "FEEDBACK", "MIX", "EXPRESSION", "ENC_A", "ENC_B"];
+        let names = ["CUTOFF", "KNOB_2", "MIX", "PEDAL", "ENC_A", "ENC_B"];
         let colors: std::collections::HashSet<_> = names.iter().map(|n| wire(n)).collect();
         assert!(colors.len() >= 4, "{colors:?}");
         assert_eq!(wire("TIME"), wire("TIME"));

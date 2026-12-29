@@ -52,7 +52,7 @@ pub fn run_project(project: &Path, size: Vec2) -> Window {
 }
 
 pub fn demo() -> Window {
-    run_project(&repository().join("firmware/expression_delay"), SIZE)
+    run_project(&repository().join("tests/bench"), SIZE)
 }
 
 pub fn wait_for_firmware(window: &mut Window) {
@@ -119,6 +119,13 @@ pub fn double_click(window: &mut Window, at: Pos2) {
 pub fn wire(window: &mut Window, from: &str, to: &str) {
     let [from, to] = [from, to].map(|pin| place(window, Role::Button, pin).center());
     drag(window, from, to);
+}
+
+/// Adds a part from the list, which is too long to show all of them at once.
+pub fn add(window: &mut Window, part: &str) {
+    window.get_by_label(part).scroll_to_me();
+    pass(window, 0.5);
+    click(window, part);
 }
 
 pub fn click(window: &mut Window, name: &str) {

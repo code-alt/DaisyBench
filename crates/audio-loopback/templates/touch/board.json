@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "name": "PROJECT_NAME",
+  "mcu": {
+    "ref": "U1",
+    "profile": "daisy_seed",
+    "pins": {
+      "A0": { "mode": "adc", "label": "Brightness" },
+      "A1": { "mode": "adc", "label": "Length" },
+      "D11": { "mode": "i2c_scl", "label": "Touch clock" },
+      "D12": { "mode": "i2c_sda", "label": "Touch data" }
+    },
+    "placement": { "x": 20, "y": 15 }
+  },
+  "components": [
+    { "ref": "S1", "type": "i2c_sensor", "params": { "model": "mpr121" }, "placement": { "x": 3, "y": 9, "rotation": 180 } },
+    { "ref": "J1", "type": "audio_jack", "params": { "direction": "input" }, "placement": { "x": 4, "y": 23 } },
+    { "ref": "J2", "type": "audio_jack", "params": { "direction": "output" }, "placement": { "x": 4, "y": 30, "rotation": 180 } },
+    { "ref": "RV1", "type": "potentiometer", "params": { "ohms": 10000 }, "placement": { "x": 35, "y": 22, "rotation": 90 } },
+    { "ref": "RV2", "type": "potentiometer", "params": { "ohms": 10000 }, "placement": { "x": 35, "y": 15, "rotation": 90 } }
+  ],
+  "nets": [
+    { "name": "GND", "rail_volts": 0, "pins": ["U1.DGND", "U1.AGND", "J1.sleeve", "J2.sleeve", "RV1.a", "RV2.a", "S1.gnd"] },
+    { "name": "VIN_9V", "rail_volts": 9, "pins": ["U1.VIN"] },
+    { "name": "3V3A", "pins": ["U1.3V3A", "RV1.b", "RV2.b"] },
+    { "name": "3V3D", "pins": ["U1.3V3D", "S1.vcc"] },
+    { "name": "SCL", "pins": ["S1.scl", "U1.D11"] },
+    { "name": "SDA", "pins": ["S1.sda", "U1.D12"] },
+    { "name": "IN_L", "pins": ["J1.tip", "U1.AUDIO_IN_L"] },
+    { "name": "IN_R", "pins": ["J1.ring", "U1.AUDIO_IN_R"] },
+    { "name": "OUT_L", "pins": ["U1.AUDIO_OUT_L", "J2.tip"] },
+    { "name": "OUT_R", "pins": ["U1.AUDIO_OUT_R", "J2.ring"] },
+    { "name": "KNOB_1", "pins": ["RV1.wiper", "U1.A0"] },
+    { "name": "KNOB_2", "pins": ["RV2.wiper", "U1.A1"] }
+  ]
+}

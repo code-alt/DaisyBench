@@ -6,7 +6,7 @@ mod common;
 
 use std::sync::Arc;
 
-use audio_loopback::NewProject;
+use audio_loopback::{NewProject, Starter};
 use common::{
     SIZE, Window, choose, click, demo, double_click, open, pass, place, repository, run_project,
     wait_for_firmware, wire,
@@ -43,7 +43,6 @@ fn take_pictures() {
     pass(&mut window, 1.0);
     save(&mut window, "tone");
     click(&mut window, "Audio and MIDI…");
-    save(&mut window, "workbench");
 
     let part = place(&window, Role::Button, "RV2");
     window.hover_at(part.left_top() + vec2(4.0, 4.0));
@@ -63,6 +62,25 @@ fn take_pictures() {
     save(&mut window, "log");
 }
 
+/// `workbench.png` is in the README.
+#[test]
+#[ignore = "makes pictures for people"]
+fn take_the_picture_of_the_workbench() {
+    let folder = tempfile::tempdir().unwrap();
+    let project = folder.path().join("Touch synth");
+    let new = NewProject {
+        starter: Starter::Touch,
+        ..Default::default()
+    };
+    new.create(&project).unwrap();
+    let mut window = run_project(&project, SIZE);
+    let panel = window.state().bench().unwrap().panel.clone();
+    for (control, value) in [("S1.0", 1.0), ("S1.4", 1.0), ("S1.7", 1.0), ("RV1", 0.7)] {
+        panel.set(panel.find(control).unwrap(), value);
+    }
+    pass(&mut window, 1.0);
+    save(&mut window, "workbench");
+}
 #[test]
 #[ignore = "makes pictures for people"]
 fn take_pictures_of_new_projects() {

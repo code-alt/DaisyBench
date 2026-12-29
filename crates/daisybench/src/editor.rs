@@ -32,6 +32,8 @@ const LARGEST: u64 = 1 << 20;
 pub type Marks = BTreeMap<(String, u32), String>;
 
 struct OpenFile {
+    /// Of the text field. It stays when the file moves, and the cursor with it.
+    id: Id,
     path: PathBuf,
     text: String,
     /// What is on the disk.
@@ -98,6 +100,7 @@ impl OpenFile {
         let has_crlf = text.contains("\r\n");
         let text = text.replace("\r\n", "\n");
         Ok(Self {
+            id: text_id(path),
             path: path.to_owned(),
             saved: text.clone(),
             text,
@@ -192,6 +195,16 @@ impl Editor {
         *self = Self::default();
     }
 
+    /// Follows a project to another folder.
+    pub fn moved(&mut self, from: &Path, to: &Path) {
+        for file in &mut self.files {
+            if let Ok(rest) = file.path.strip_prefix(from) {
+                file.path = to.join(rest);
+                file.time = modified(&file.path);
+            }
+        }
+    }
+
     /// Follows changes by other programs. Changes made here are kept.
     pub fn look_at_disk(&mut self) {
         for file in &mut self.files {
@@ -201,7 +214,10 @@ impl Editor {
                 && !file.is_dirty()
                 && let Ok(fresh) = OpenFile::read(&file.path)
             {
-                *file = fresh;
+                *file = OpenFile {
+                    id: file.id,
+                    ..fresh
+                };
             }
         }
     }
@@ -436,7 +452,7 @@ impl Editor {
         let (Some(search), Some(file)) = (&mut self.search, self.files.get(self.current)) else {
             return;
         };
-        let id = text_id(&file.path);
+        let id = file.id;
         let mut is_open = true;
         bar(ui, |ui| {
             let label = ui.label("Find");
@@ -469,7 +485,7 @@ impl Editor {
         let Some(file) = self.files.get_mut(self.current) else {
             return;
         };
-        let id = text_id(&file.path);
+        let id = file.id;
         let extension = file.path.extension().unwrap_or_default().to_string_lossy();
         let language = Language::of(&extension.to_lowercase(), &file.name());
         if ui.memory(|m| m.has_focus(id)) {

@@ -519,12 +519,21 @@ impl Console {
                 ControlKind::Button if value >= 0.5 => "pressed".to_owned(),
                 ControlKind::Button => "released".to_owned(),
                 ControlKind::Encoder => format!("{value:.0}"),
+                ControlKind::Range { min, max, unit } => {
+                    format!("{value:.3} ({:.2} {unit})", min + value * (max - min))
+                }
                 _ => format!("{value:.3}"),
             };
             println!("{} = {value}", control.name);
         }
         for (name, amps) in panel.leds() {
             println!("{name}: {:.1} mA", 1000.0 * amps);
+        }
+        for (name, lights) in panel.lights() {
+            println!("{name}: {} of {} lit", lights.lit(), lights.colors().len());
+        }
+        for (name, lcd) in panel.texts() {
+            println!("{name}:\n{}", lcd.lines().join("\n"));
         }
         for (name, display) in panel.displays() {
             let frame = display.frame();

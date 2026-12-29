@@ -666,8 +666,7 @@ impl Canvas {
                 let net = &document.board().nets[net];
                 supply_symbol(painter, &self.view, at, out, net);
             }
-            if let Some(PartKind::Ssd1306(_) | PartKind::I2cDevice(_) | PartKind::SpiDevice(_))
-            | Some(PartKind::Generic(_) | PartKind::AudioJack(_)) = part
+            if part.is_some_and(has_pin_names)
                 && let Some(font) = self.view.font(0.55)
             {
                 let at = self.view.screen(at - 0.45 * out);
@@ -744,6 +743,24 @@ impl Canvas {
     }
 }
 
+/// Parts whose pins cannot be told apart by looking at them.
+fn has_pin_names(part: &PartKind) -> bool {
+    !matches!(
+        part,
+        PartKind::Resistor(_)
+            | PartKind::Capacitor(_)
+            | PartKind::Potentiometer(_)
+            | PartKind::ExpressionPedal(_)
+            | PartKind::CvSource(_)
+            | PartKind::GateSource(_)
+            | PartKind::ResistiveSensor(_)
+            | PartKind::Pushbutton(_)
+            | PartKind::RotaryEncoder(_)
+            | PartKind::Led(_)
+            | PartKind::RgbLed(_)
+    )
+}
+
 fn outline_rect(outline: &Outline) -> Rect {
     let [x, y, width, height] =
         [outline.x, outline.y, outline.width, outline.height].map(|v| v as f32);
@@ -798,6 +815,13 @@ pub fn caption(document: &Document, owner: Owner) -> String {
         PartKind::Resistor(p) => return format!("{}Ω", engineering(p.ohms)),
         PartKind::Capacitor(p) => return format!("{}F", engineering(p.farads)),
         PartKind::I2cDevice(p) => return format!("I2C {:#04x}", p.address),
+        part @ (PartKind::I2cSensor(_)
+        | PartKind::Dotstar(_)
+        | PartKind::Hd44780(_)
+        | PartKind::Cd4051(_)
+        | PartKind::Cd4021(_)
+        | PartKind::Hc595(_)
+        | PartKind::Mcp23017(_)) => return part_title(part).to_owned(),
         PartKind::Generic(p) => return p.description.clone().unwrap_or_default(),
         PartKind::AudioJack(p) => {
             return match p.direction {
@@ -826,6 +850,12 @@ pub fn caption(document: &Document, owner: Owner) -> String {
     };
     let common = endings.iter().find_map(|end| label.strip_suffix(end));
     common.unwrap_or(&label).to_owned()
+}
+
+/// Two digits are enough for a value that depends on a finger or on the light.
+fn rounded(value: f64) -> String {
+    let unit = 10_f64.powf(value.log10().floor() - 1.0);
+    engineering((value / unit).round() * unit)
 }
 
 /// Writes 4700 as 4.7k and 0.0000001 as 100n.

@@ -1,0 +1,33 @@
+{
+  "$schema": "../../schemas/tests.schema.json",
+  "tests": [
+    {
+      "name": "heel down is a quarter of the level",
+      "input": { "sine": { "hz": 440, "level": 0.5 } },
+      "checks": [{ "measure": "peak_db", "from": 0.3, "min": -18.3, "max": -17.8 }]
+    },
+    {
+      "name": "toe down is louder",
+      "input": { "sine": { "hz": 440, "level": 0.5 } },
+      "controls": { "EXP1": 1 },
+      "checks": [
+        { "measure": "peak_db", "from": 0.3, "min": -8.8, "max": -8.3 },
+        { "measure": "lit_pixels", "name": "DS1", "min": 500, "max": 4000 }
+      ]
+    },
+    {
+      "name": "the encoder mutes",
+      "input": { "sine": { "hz": 440, "level": 0.5 } },
+      "automation": { "ENC1.switch": { "steps": { "values": [0, 1, 0], "every": 0.1 } } },
+      "checks": [{ "measure": "peak_db", "from": 0.6, "max": -80 }]
+    },
+    {
+      "name": "the button makes the LED brighter",
+      "automation": { "SW1": { "steps": { "values": [0, 0, 0, 0, 0, 1, 0], "every": 0.1 } } },
+      "checks": [
+        { "measure": "led_ma", "name": "D1", "from": 0.1, "to": 0.4, "min": 0.33, "max": 0.35 },
+        { "measure": "led_ma", "name": "D1", "from": 0.7, "min": 1.68, "max": 1.73 }
+      ]
+    }
+  ]
+}

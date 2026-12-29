@@ -1,15 +1,21 @@
-//! The SSD1306 and SSD1309 OLED controllers.
+//! The SSD1306, SSD1309 and SH1106 OLED controllers.
 //!
 //! Commands follow the datasheet:
 //! <https://cdn-shop.adafruit.com/datasheets/SSD1306.pdf>. Scrolling is accepted
 //! but not shown. Orientation is that of common modules, which are upright with
 //! segment remap (A1) and reversed COM scan (C8), as every driver sets them.
+//!
+//! The SH1106 has 132 columns, of which displays use the middle ones, and only knows
+//! page addressing.
 
 use std::sync::Mutex;
 
 use mcu_runtime::{I2cDevice, McuIo, SpiDevice};
 
-const COLUMNS: usize = 128;
+use crate::screen::{Frame, Screen};
+
+/// Those of an SH1106.
+const MOST_COLUMNS: usize = 132;
 const PAGES: usize = 8;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -21,7 +27,8 @@ enum Addressing {
 
 #[derive(Debug)]
 struct Controller {
-    memory: [[u8; COLUMNS]; PAGES],
+    columns: usize,
+    memory: [[u8; MOST_COLUMNS]; PAGES],
     on: bool,
     all_on: bool,
     inverted: bool,
@@ -42,9 +49,10 @@ struct Controller {
 }
 
 impl Controller {
-    fn new() -> Self {
+    fn new(columns: usize) -> Self {
         Self {
-            memory: [[0; COLUMNS]; PAGES],
+            columns,
+            memory: [[0; MOST_COLUMNS]; PAGES],
             on: false,
             all_on: false,
             inverted: false,
@@ -56,7 +64,7 @@ impl Controller {
             addressing: Addressing::Page,
             column: 0,
             page: 0,
-            column_range: (0, COLUMNS - 1),
+            column_range: (0, columns - 1),
             page_range: (0, PAGES - 1),
             command: Vec::new(),
             version: 0,
@@ -65,7 +73,10 @@ impl Controller {
 
     fn command(&mut self, byte: u8) {
         self.command.push(byte);
+        let is_sh1106 = self.columns == MOST_COLUMNS;
         let parameters = match self.command[0] {
+            0x20..=0x2a | 0x8d | 0xa3 if is_sh1106 => 0,
+            0xad if is_sh1106 => 1,
             0x20 | 0x81 | 0x8d | 0xa8 | 0xd3 | 0xd5 | 0xd9 | 0xda | 0xdb => 1,
             0x21 | 0x22 | 0xa3 => 2,
             0x29 | 0x2a => 5,
@@ -78,7 +89,8 @@ impl Controller {
         let command = std::mem::take(&mut self.command);
         let parameter = |i: usize| usize::from(command[i]);
         match command[0] {
-            low @ 0x00..=0x0f => self.column = self.column & 0x70 | usize::from(low),
+            0x18..=0x3f if is_sh1106 => return,
+            low @ 0x00..=0x0f => self.column = self.column & 0xf0 | usize::from(low),
             high @ 0x10..=0x17 => {
                 self.column = self.column & 0x0f | usize::from(high & 7) << 4;
             }
@@ -113,6 +125,7 @@ impl Controller {
     }
 
     fn data(&mut self, byte: u8) {
+        let columns = self.columns;
         self.memory[self.page][self.column] = byte;
         self.version += 1;
         let next = |at: usize, (first, last): (usize, usize), size: usize| {
@@ -123,9 +136,9 @@ impl Controller {
             }
         };
         match self.addressing {
-            Addressing::Page => self.column = (self.column + 1) % COLUMNS,
+            Addressing::Page => self.column = (self.column + 1) % columns,
             Addressing::Horizontal => {
-                let (column, wrapped) = next(self.column, self.column_range, COLUMNS);
+                let (column, wrapped) = next(self.column, self.column_range, columns);
                 self.column = column;
                 if wrapped {
                     self.page = next(self.page, self.page_range, PAGES).0;
@@ -135,7 +148,7 @@ impl Controller {
                 let (page, wrapped) = next(self.page, self.page_range, PAGES);
                 self.page = page;
                 if wrapped {
-                    self.column = next(self.column, self.column_range, COLUMNS).0;
+                    self.column = next(self.column, self.column_range, columns).0;
                 }
             }
         }
@@ -148,41 +161,14 @@ impl Controller {
         if self.all_on {
             return true;
         }
-        let column = if self.remapped { x } else { COLUMNS - 1 - x };
+        let column = if self.remapped {
+            x
+        } else {
+            self.columns - 1 - x
+        };
         let row = if self.reversed { y } else { height - 1 - y };
         let row = (row + self.start_line + self.offset) % (8 * PAGES);
         (self.memory[row / 8][column] >> (row % 8) & 1 == 1) != self.inverted
-    }
-}
-
-/// What a display shows.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Frame {
-    pub width: usize,
-    pub height: usize,
-    pub contrast: u8,
-    /// Row by row from the top left.
-    pub pixels: Vec<bool>,
-}
-
-impl Frame {
-    pub fn get(&self, x: usize, y: usize) -> bool {
-        self.pixels[y * self.width + x]
-    }
-
-    pub fn lit(&self) -> usize {
-        self.pixels.iter().filter(|&&p| p).count()
-    }
-}
-
-impl std::fmt::Display for Frame {
-    /// Draws the picture with two characters per pixel row, for test output.
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        for row in self.pixels.chunks(self.width) {
-            let line: String = row.iter().map(|&p| if p { '#' } else { '.' }).collect();
-            writeln!(f, "{line}")?;
-        }
-        Ok(())
     }
 }
 
@@ -195,37 +181,40 @@ pub struct Ssd1306 {
 }
 
 impl Ssd1306 {
-    pub fn new(width: u16, height: u16, data_select: Option<u16>) -> Self {
+    pub fn new(width: u16, height: u16, data_select: Option<u16>, is_sh1106: bool) -> Self {
+        let columns = if is_sh1106 { MOST_COLUMNS } else { 128 };
         Self {
-            width: usize::from(width).clamp(1, COLUMNS),
+            width: usize::from(width).clamp(1, 128),
             height: usize::from(height).clamp(1, 8 * PAGES),
             data_select,
-            controller: Mutex::new(Controller::new()),
-        }
-    }
-
-    /// Changes whenever the picture may have.
-    pub fn version(&self) -> u64 {
-        self.controller().version
-    }
-
-    pub fn frame(&self) -> Frame {
-        let controller = self.controller();
-        // Narrower panels are wired to the middle columns.
-        let left = (COLUMNS - self.width) / 2;
-        let pixels = (0..self.height)
-            .flat_map(|y| (0..self.width).map(move |x| (x, y)))
-            .map(|(x, y)| controller.pixel(left + x, y, self.height));
-        Frame {
-            width: self.width,
-            height: self.height,
-            contrast: controller.contrast,
-            pixels: pixels.collect(),
+            controller: Mutex::new(Controller::new(columns)),
         }
     }
 
     fn controller(&self) -> std::sync::MutexGuard<'_, Controller> {
         self.controller.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+impl Screen for Ssd1306 {
+    fn version(&self) -> u64 {
+        self.controller().version
+    }
+
+    fn frame(&self) -> Frame {
+        let controller = self.controller();
+        // Narrower panels are wired to the middle columns.
+        let left = (controller.columns - self.width) / 2;
+        let pixels = (0..self.height)
+            .flat_map(|y| (0..self.width).map(move |x| (x, y)))
+            .map(|(x, y)| [255 * u8::from(controller.pixel(left + x, y, self.height)); 3]);
+        Frame {
+            width: self.width,
+            height: self.height,
+            contrast: controller.contrast,
+            is_color: false,
+            pixels: pixels.collect(),
+        }
     }
 }
 
@@ -280,7 +269,7 @@ mod tests {
     use super::*;
 
     fn display() -> Ssd1306 {
-        let display = Ssd1306::new(128, 64, None);
+        let display = Ssd1306::new(128, 64, None, false);
         // Upright, on.
         display.transfer(&[0x00, 0xa1, 0xc8, 0xaf], &mut []);
         display
@@ -289,7 +278,16 @@ mod tests {
     fn lit(display: &Ssd1306) -> Vec<(usize, usize)> {
         let frame = display.frame();
         let all = (0..frame.height).flat_map(|y| (0..frame.width).map(move |x| (x, y)));
-        all.filter(|&(x, y)| frame.get(x, y)).collect()
+        all.filter(|&(x, y)| frame.is_lit(x, y)).collect()
+    }
+
+    #[test]
+    fn an_sh1106_shows_its_middle_columns() {
+        let display = Ssd1306::new(128, 64, None, true);
+        // The commands that only an SSD1306 knows have no parameters here.
+        display.transfer(&[0x00, 0xa1, 0xc8, 0x20, 0xaf, 0xb1, 0x02, 0x10], &mut []);
+        display.transfer(&[0x40, 1, 1], &mut []);
+        assert_eq!(lit(&display), [(0, 8), (1, 8)]);
     }
 
     #[test]
@@ -358,7 +356,7 @@ mod tests {
     #[test]
     fn spi_uses_the_data_select_line() {
         let io = McuIo::new(3.3);
-        let display = Ssd1306::new(128, 32, Some(20));
+        let display = Ssd1306::new(128, 32, Some(20), false);
         display.exchange(&io, Some(&[0xaf, 0xa1, 0xc8]), None);
         assert_eq!(display.frame().lit(), 0);
         // Only firmware can drive a pin, so go through the all-on command.

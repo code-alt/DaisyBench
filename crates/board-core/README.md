@@ -9,7 +9,7 @@ electrical mistakes before anything is simulated.
 cargo build -p board-core
 cargo test -p board-core
 
-cargo run -p board-core --bin board-check -- check boards\expression_delay.json
+cargo run -p board-core --bin board-check -- check my_board.json
 cargo run -p board-core --bin board-check -- check my_board.json --json
 cargo run -p board-core --bin board-check -- import my_schematic.net -o my_board.json
 cargo run -p board-core --bin board-check -- pinout
@@ -48,11 +48,8 @@ could not be read, so it can be used in scripts. `--json` prints `passed` with t
   `U1.22` are the same pad. `board-check pinout` lists them all.
 - `rail_volts` on a net marks a supply from outside the module, such as a 9 V
   adapter. The module's own 3.3 V outputs and grounds need no marking.
-- Part types: `resistor`, `capacitor`, `potentiometer`, `expression_pedal`,
-  `cv_source`, `pushbutton`, `rotary_encoder`, `led`, `rgb_led`, `ssd1306`, `i2c_device`,
-  `spi_device`, `audio_jack` and `generic`. Their pins and parameters are
-  described in `schemas/board.schema.json`. Point a `"$schema"` entry at that
-  file to get completion in your editor.
+- `schemas/board.schema.json` describes all part types with their pins and parameters. Point
+  a `"$schema"` entry at that file to get completion in your editor.
 
 ## Rules
 
@@ -89,7 +86,7 @@ are tolerant and used as plain digital inputs.
 ## KiCad import
 
 Export with File > Export > Netlist in KiCad's schematic editor. Resistors,
-capacitors, pots, LEDs, buttons, encoders, audio jacks and SSD1306 displays are
+capacitors, pots, LEDs, buttons, encoders, toggle switches, light sensors, audio jacks and SSD1306 displays are
 recognised by symbol name. Anything else is kept as a `generic` part, and every
 assumption is printed as a note. These symbol fields give more control:
 
@@ -104,7 +101,7 @@ assumption is printed as a note. These symbol fields give more control:
 ```rust
 use board_core::{Board, ErcOptions, ProfileRegistry, validate};
 
-let board = Board::load("boards/expression_delay.json")?;
+let board = Board::load("my_board.json")?;
 let board = validate(board, &ProfileRegistry::default(), ErcOptions::default())?;
 ```
 

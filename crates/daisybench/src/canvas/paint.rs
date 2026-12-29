@@ -3,12 +3,12 @@
 use std::f32::consts::{PI, TAU};
 
 use board_core::PartKind;
-use board_core::parts::{RgbLed, Ssd1306};
+use board_core::parts::{PotStyle, RgbLed, Ssd1306};
 use eframe::egui::{
     self, Align2, Color32, CursorIcon, Id, Painter, Pos2, Rect, Response, Role, Sense, Shape,
     Stroke, TextureOptions, Ui, Vec2, WidgetInfo, pos2, vec2,
 };
-use sim_devices::Frame as DisplayFrame;
+use sim_devices::{ControlKind, Frame as DisplayFrame};
 
 use super::{Canvas, DETENT_TRAVEL, KNOB_TRAVEL, Placed};
 use crate::bench::Bench;
@@ -73,6 +73,46 @@ impl Canvas {
                 self.box_shape(painter, bounds, theme::BODY, selected);
                 self.button(ui, reference, center, 1.15, bench);
             }
+            PartKind::ToggleSwitch(p) => {
+                self.box_shape(painter, bounds, theme::BODY, selected);
+                self.toggle(ui, reference, bounds, p.positions, bench);
+            }
+            PartKind::Joystick(_) => {
+                self.box_shape(painter, bounds, theme::BODY, selected);
+                self.joystick(ui, reference, bounds, bench);
+            }
+            PartKind::GateSource(p) => {
+                self.box_shape(painter, bounds, theme::BODY, selected);
+                self.button(ui, reference, center - vec2(0.0, 0.45), 1.5, bench);
+                let is_high = Self::value(bench, reference, 0.0) >= 0.5;
+                let volts = if is_high { p.high_volts } else { 0.0 };
+                self.readout(painter, bounds, &format!("{volts:.1} V"));
+            }
+            PartKind::ResistiveSensor(p) => {
+                self.box_shape(painter, bounds, theme::BODY, selected);
+                let value = self.knob(ui, reference, center, theme::SUPPLY, bench);
+                let ohms = p.max_ohms * (p.min_ohms / p.max_ohms).powf(value);
+                self.readout(painter, bounds, &format!("{}Ω", super::rounded(ohms)));
+            }
+            PartKind::Dotstar(p) => {
+                self.box_shape(painter, bounds, theme::BODY, selected);
+                self.strip(painter, reference, face(item), usize::from(p.count), bench);
+            }
+            PartKind::Hd44780(_) => {
+                let fill = Color32::from_rgb(0x1d, 0x4a, 0x2a);
+                self.box_shape(painter, bounds, fill, selected);
+                self.text_display(painter, reference, face(item), bench);
+            }
+            PartKind::I2cSensor(_) => {
+                let fill = Color32::from_rgb(0x2a, 0x24, 0x3d);
+                self.box_shape(painter, bounds, fill, selected);
+                self.sensor(ui, reference, face(item), bench);
+            }
+            PartKind::Potentiometer(p) if p.style == PotStyle::Slider => {
+                self.box_shape(painter, bounds, theme::BODY, selected);
+                let value = self.fader(ui, reference, bounds, bench);
+                self.readout(painter, bounds, &format!("{:.0} %", 100.0 * value));
+            }
             PartKind::Potentiometer(_) => {
                 self.box_shape(painter, bounds, theme::BODY, selected);
                 let value = self.knob(ui, reference, center, theme::ACCENT, bench);
@@ -100,13 +140,19 @@ impl Canvas {
                     Color32::from_rgb(0x12, 0x2a, 0x4a),
                     selected,
                 );
-                self.display(ui, reference, bounds, p, bench);
+                self.display(ui, reference, face(item), p, bench);
             }
             PartKind::AudioJack(_) => {
                 self.box_shape(painter, bounds, theme::BODY, selected);
                 self.jack(painter, center - 0.75 * item.pins[0].1);
             }
-            PartKind::I2cDevice(_) | PartKind::SpiDevice(_) | PartKind::Generic(_) => {
+            PartKind::I2cDevice(_)
+            | PartKind::SpiDevice(_)
+            | PartKind::Cd4051(_)
+            | PartKind::Cd4021(_)
+            | PartKind::Hc595(_)
+            | PartKind::Mcp23017(_)
+            | PartKind::Generic(_) => {
                 self.box_shape(painter, bounds, theme::BODY, selected);
             }
         }
@@ -308,6 +354,233 @@ impl Canvas {
         value
     }
 
+    fn fader(&mut self, ui: &Ui, name: &str, bounds: Rect, bench: Option<&Bench>) -> f64 {
+        let track = Rect::from_min_max(bounds.min + vec2(0.3, 0.7), bounds.max - vec2(0.3, 1.5));
+        let area = self.view.rect(track);
+        let response = ui.interact(area, Id::unique(("face", name)), Sense::click_and_drag());
+        let value = self.turn(ui, &response, name, bench);
+
+        let painter = ui.painter();
+        let slot = Rect::from_center_size(area.center(), vec2(0.3 * self.view.zoom, area.height()));
+        painter.rect_filled(slot, 0.15 * self.view.zoom, theme::BACKGROUND);
+        let y = egui::lerp(area.bottom()..=area.top(), value as f32);
+        let done = Rect::from_min_max(pos2(slot.left(), y), slot.max);
+        painter.rect_filled(done, 0.15 * self.view.zoom, theme::ACCENT);
+        let size = vec2(0.8 * area.width(), 0.8 * self.view.zoom);
+        let cap = Rect::from_center_size(pos2(area.center().x, y), size);
+        painter.rect_filled(cap, 0.2 * self.view.zoom, face_color(&response));
+        painter.hline(
+            cap.x_range(),
+            y,
+            Stroke::new((0.12 * self.view.zoom).max(1.0), theme::TEXT),
+        );
+        value
+    }
+
+    /// Clicking moves the lever on, and dragging puts it somewhere.
+    fn toggle(&mut self, ui: &Ui, name: &str, bounds: Rect, positions: u8, bench: Option<&Bench>) {
+        let slot = Rect::from_center_size(bounds.center() - vec2(0.0, 0.5), vec2(4.4, 1.4));
+        let area = self.view.rect(slot);
+        let response = ui.interact(area, Id::unique(("face", name)), Sense::click_and_drag());
+        let before = Self::value(bench, name, 0.0);
+        let mut value = before;
+        if response.clicked() {
+            let step = 1.0 / f64::from(positions.max(2) - 1);
+            value = if before >= 1.0 { 0.0 } else { before + step };
+        } else if response.dragged()
+            && let Some(at) = response.interact_pointer_pos()
+        {
+            value = f64::from((at.x - area.left()) / area.width());
+        }
+        if value != before {
+            Self::set(bench, name, value);
+            value = Self::value(bench, name, value);
+        }
+        if response.hovered() {
+            self.over_control = true;
+            ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+        }
+        let label = name.to_owned();
+        response.widget_info(|| WidgetInfo::slider(bench.is_some(), value, &label));
+
+        let painter = ui.painter();
+        let radius = 0.5 * area.height();
+        painter.rect_filled(area, radius, theme::BACKGROUND);
+        let x = egui::lerp(area.left() + radius..=area.right() - radius, value as f32);
+        let lever = pos2(x, area.center().y);
+        painter.circle_filled(lever, 0.85 * radius, face_color(&response));
+        painter.circle_filled(lever, 0.35 * radius, theme::ACCENT);
+    }
+
+    fn joystick(&mut self, ui: &Ui, name: &str, bounds: Rect, bench: Option<&Bench>) {
+        let middle = bounds.center() - vec2(0.0, 0.4);
+        let at = self.view.screen(middle);
+        let radius = 2.7 * self.view.zoom;
+        let area = Rect::from_center_size(at, Vec2::splat(2.0 * radius));
+        let response = ui.interact(area, Id::unique(("face", name)), Sense::click_and_drag());
+        let names = ["x", "y"].map(|axis| format!("{name}.{axis}"));
+        let mut position = names.each_ref().map(|name| Self::value(bench, name, 0.5));
+        let target = if let Some(pointer) = response.interact_pointer_pos()
+            && response.dragged()
+        {
+            let off = (pointer - at) / (2.0 * radius);
+            Some([0.5 + f64::from(off.x), 0.5 - f64::from(off.y)])
+        } else {
+            // It springs back.
+            response.drag_stopped().then_some([0.5; 2])
+        };
+        if let Some(target) = target {
+            position = target.map(|value| value.clamp(0.0, 1.0));
+            for (name, value) in names.iter().zip(position) {
+                Self::set(bench, name, value);
+            }
+        }
+        if response.hovered() {
+            self.over_control = true;
+        }
+        let label = name.to_owned();
+        response.widget_info(|| WidgetInfo::slider(bench.is_some(), position[0], &label));
+        let painter = ui.painter();
+        painter.circle(
+            at,
+            radius,
+            theme::BACKGROUND,
+            Stroke::new(1.0, theme::OUTLINE),
+        );
+        let [x, y] = position.map(|value| value as f32 - 0.5);
+        self.button(
+            ui,
+            &format!("{name}.switch"),
+            middle + 3.4 * vec2(x, -y),
+            1.0,
+            bench,
+        );
+    }
+
+    fn strip(
+        &self,
+        painter: &Painter,
+        name: &str,
+        area: Rect,
+        count: usize,
+        bench: Option<&Bench>,
+    ) {
+        let lights = bench.and_then(|b| b.panel.lights().find(|(n, _)| *n == name));
+        let mut colors = lights.into_iter().flat_map(|(_, lights)| lights.colors());
+        let columns = if count > 32 { 16 } else { 8 }.min(count.max(1));
+        let rows = count.div_ceil(columns);
+        let cell = vec2(
+            area.width() / columns as f32,
+            area.height() / rows.max(1) as f32,
+        );
+        let radius = 0.32 * cell.min_elem().min(1.6);
+        for index in 0..count {
+            let place = vec2((index % columns) as f32, (index / columns) as f32);
+            let center = area.min + (place + Vec2::splat(0.5)) * cell;
+            let (color, light) = light_color(colors.next().unwrap_or_default());
+            self.led(painter, center, radius, color, light, false);
+        }
+    }
+
+    fn text_display(&self, painter: &Painter, name: &str, face: Rect, bench: Option<&Bench>) {
+        let glass = face.shrink(0.3);
+        painter.rect_filled(
+            self.view.rect(glass),
+            2.0,
+            Color32::from_rgb(0xa9, 0xc2, 0x3f),
+        );
+        let lcd = bench.and_then(|b| b.panel.texts().find(|(n, _)| *n == name));
+        let (Some((_, lcd)), Some(font)) = (lcd, self.view.font(1.7)) else {
+            return;
+        };
+        let cell = vec2(glass.width() / 16.0, glass.height() / 2.0);
+        for (row, line) in lcd.lines().iter().enumerate() {
+            for (column, character) in line.chars().enumerate() {
+                let place = vec2(column as f32 + 0.5, row as f32 + 0.5);
+                let at = self.view.screen(glass.min + place * cell);
+                let ink = Color32::from_rgb(0x1c, 0x26, 0x08);
+                let font = egui::FontId::monospace(font.size);
+                painter.text(at, Align2::CENTER_CENTER, character, font, ink);
+            }
+        }
+    }
+
+    /// A bar for everything that a sensor measures, and a grid of what can be touched.
+    fn sensor(&mut self, ui: &Ui, name: &str, area: Rect, bench: Option<&Bench>) {
+        let Some(bench) = bench else { return };
+        let own = |control: &&sim_devices::Control| {
+            let rest = control.name.strip_prefix(name);
+            rest.is_some_and(|rest| rest.starts_with('.'))
+        };
+        let controls: Vec<_> = bench.panel.controls().filter(own).cloned().collect();
+        let (buttons, bars): (Vec<_>, Vec<_>) = controls
+            .iter()
+            .partition(|control| control.kind == ControlKind::Button);
+        let height = 1.25;
+        for (index, control) in bars.iter().enumerate() {
+            let top = area.min + vec2(0.0, height * index as f32);
+            let bar = Rect::from_min_size(top, vec2(area.width(), 0.85 * height));
+            self.reading(ui, name, control, bar, bench);
+        }
+        let top = area.top() + height * bars.len() as f32;
+        let area = Rect::from_min_max(pos2(area.left(), top), area.max);
+        let columns = match buttons.len() {
+            12 => 6,
+            16 => 4,
+            count => count.max(1),
+        };
+        let rows = buttons.len().div_ceil(columns).max(1);
+        let cell = area.size() / vec2(columns as f32, rows as f32);
+        let lights = bench.panel.lights().find(|(n, _)| *n == name);
+        let colors: Vec<_> = lights.map_or_else(Vec::new, |(_, l)| l.colors().collect());
+        let radius = 0.42 * cell.min_elem();
+        for (index, control) in buttons.iter().enumerate() {
+            let place = vec2((index % columns) as f32, (index / columns) as f32);
+            let center = area.min + (place + Vec2::splat(0.5)) * cell;
+            self.button(ui, &control.name, center, radius, Some(bench));
+            if let Some(&color) = colors.get(index) {
+                let (color, light) = light_color(color);
+                self.led(ui.painter(), center, 0.55 * radius, color, light, false);
+            } else if let Some(font) = self.view.font(0.6) {
+                let text = control.name.rsplit('.').next().unwrap_or_default();
+                let at = self.view.screen(center);
+                ui.painter()
+                    .text(at, Align2::CENTER_CENTER, text, font, theme::TEXT);
+            }
+        }
+    }
+
+    fn reading(
+        &mut self,
+        ui: &Ui,
+        part: &str,
+        control: &sim_devices::Control,
+        bar: Rect,
+        bench: &Bench,
+    ) {
+        let ControlKind::Range { min, max, unit } = control.kind else {
+            return;
+        };
+        let area = self.view.rect(bar);
+        let id = Id::unique(("face", &control.name));
+        let response = ui.interact(area, id, Sense::click_and_drag());
+        let value = self.turn(ui, &response, &control.name, Some(bench));
+        let painter = ui.painter();
+        painter.rect_filled(area, 2.0, theme::BACKGROUND);
+        let mut done = area;
+        done.set_right(egui::lerp(area.x_range(), value as f32));
+        painter.rect_filled(done, 2.0, theme::ACCENT.gamma_multiply(0.35));
+        if let Some(font) = self.view.font(0.6) {
+            let gap = vec2(0.25 * self.view.zoom, 0.0);
+            let name = control.name[part.len() + 1..].replace('_', " ");
+            let at = area.left_center() + gap;
+            painter.text(at, Align2::LEFT_CENTER, name, font.clone(), theme::TEXT);
+            let text = theme::reading(min + value * (max - min), max - min, unit);
+            let at = area.right_center() - gap;
+            painter.text(at, Align2::RIGHT_CENTER, text, font, theme::TEXT);
+        }
+    }
+
     fn pedal(&mut self, ui: &Ui, name: &str, bounds: Rect, bench: Option<&Bench>) -> f64 {
         let face = Rect::from_min_max(
             bounds.min + vec2(0.4, 0.4),
@@ -446,11 +719,10 @@ impl Canvas {
         &mut self,
         ui: &Ui,
         reference: &str,
-        bounds: Rect,
+        glass: Rect,
         part: &Ssd1306,
         bench: Option<&Bench>,
     ) {
-        let glass = Rect::from_min_max(bounds.min + vec2(0.4, 1.3), bounds.max - vec2(0.4, 0.5));
         let screen = self.view.rect(glass);
         ui.painter().rect_filled(screen, 2.0, Color32::BLACK);
         let Some(bench) = bench else { return };
@@ -498,6 +770,16 @@ impl Canvas {
     }
 }
 
+/// The body of a part without the side that its pins and their names are on.
+fn face(item: &Placed) -> Rect {
+    let mut face = item.footprint.bounds(item.placement).shrink(0.4);
+    let out = item.pins.first().map_or(Vec2::ZERO, |(_, out)| *out);
+    let room = 0.9;
+    face.min += room * (-out).max(Vec2::ZERO);
+    face.max -= room * out.max(Vec2::ZERO);
+    face
+}
+
 pub fn paint_screen(painter: &Painter, texture: &egui::TextureHandle, area: Rect) {
     let whole = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
     painter.image(texture.id(), area, whole, Color32::WHITE);
@@ -507,9 +789,33 @@ fn screen_image(frame: &DisplayFrame) -> egui::ColorImage {
     // Even the lowest contrast can be read.
     let level = 0.35 + 0.65 * f32::from(frame.contrast) / 255.0;
     let lit = Color32::BLACK.lerp_to_gamma(theme::DISPLAY, level);
-    let pixels = frame.pixels.iter();
-    let pixels = pixels.map(|&on| if on { lit } else { Color32::BLACK });
+    let show = |&[r, g, b]: &[u8; 3]| match r {
+        _ if frame.is_color => Color32::from_rgb(r, g, b),
+        0 => Color32::BLACK,
+        255 => lit,
+        _ => Color32::BLACK.lerp_to_gamma(lit, f32::from(r) / 255.0),
+    };
+    let pixels = frame.pixels.iter().map(show);
     egui::ColorImage::new([frame.width, frame.height], pixels.collect())
+}
+
+/// What moves, brighter under the pointer.
+fn face_color(response: &Response) -> Color32 {
+    if response.hovered() || response.dragged() {
+        Color32::from_rgb(0x6a, 0x77, 0x8a)
+    } else {
+        Color32::from_rgb(0x50, 0x5b, 0x6b)
+    }
+}
+
+/// The hue of an LED at full brightness, and how bright it is.
+fn light_color(rgb: [u8; 3]) -> (Color32, f64) {
+    let most = rgb.into_iter().max().unwrap_or(0);
+    if most == 0 {
+        return (theme::DIM, 0.0);
+    }
+    let [r, g, b] = rgb.map(|level| (u16::from(level) * 255 / u16::from(most)) as u8);
+    (Color32::from_rgb(r, g, b), f64::from(most) / 255.0)
 }
 
 /// Clockwise from straight up.
@@ -579,7 +885,8 @@ mod tests {
             width: 2,
             height: 1,
             contrast: 255,
-            pixels: vec![true, false],
+            is_color: false,
+            pixels: vec![[255; 3], [0; 3]],
         };
         assert_eq!(
             screen_image(&frame).pixels(),
@@ -587,6 +894,9 @@ mod tests {
         );
         frame.contrast = 0;
         assert_ne!(screen_image(&frame).pixels()[0], Color32::BLACK);
+        frame.is_color = true;
+        frame.pixels[1] = [1, 2, 3];
+        assert_eq!(screen_image(&frame).pixels()[1], Color32::from_rgb(1, 2, 3));
     }
 
     #[test]

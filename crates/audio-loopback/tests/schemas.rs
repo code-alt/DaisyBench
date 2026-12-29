@@ -47,7 +47,7 @@ fn everything_in_the_guide_exists() {
     let mut found = 0;
     for word in guide.split('`').skip(1).step_by(2) {
         let is_path = !word.contains([' ', '<', '\n'])
-            && ["crates\\", "firmware\\", "boards\\", "schemas\\"]
+            && ["crates\\", "firmware\\", "schemas\\"]
                 .iter()
                 .any(|folder| word.starts_with(folder));
         if is_path {

@@ -72,7 +72,7 @@ proptest! {
     fn live_circuits_agree_with_a_full_solution(
         changes in prop::collection::vec((0usize..64, 0.0..=1.0f64), 1..40),
     ) {
-        let board = include_str!("../../../boards/expression_delay.json");
+        let board = include_str!("../../../tests/bench/board.json");
         let board = Board::from_json(board).unwrap();
         let resolved = board_core::ResolvedBoard::new(board, &ProfileRegistry::default()).unwrap();
         let mut live = LiveCircuit::new(Circuit::new(&resolved), Coupling::Dc);

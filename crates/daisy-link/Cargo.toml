@@ -16,7 +16,6 @@ mcu-runtime.workspace = true
 nusb.workspace = true
 serde_json.workspace = true
 serialport.workspace = true
-thiserror.workspace = true
 windows-sys = { workspace = true, features = [
     "Win32_Devices_DeviceAndDriverInstallation",
     "Win32_Foundation",

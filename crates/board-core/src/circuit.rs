@@ -28,6 +28,7 @@ const POT_END_FRACTION: f64 = 1e-3;
 const LEAK_SIEMENS: f64 = 1e-10;
 const MCU_OUTPUT_OHMS: f64 = 50.0;
 const AUDIO_OUTPUT_OHMS: f64 = 100.0;
+const MUX_OHMS: f64 = 100.0;
 /// Combinations of knob, switch and source states tried per isolated section.
 const MAX_COMBINATIONS: usize = 4096;
 
@@ -114,6 +115,9 @@ pub enum PortRole {
     TriState,
     /// Pulls low or lets go; needs a pull-up.
     OpenDrain,
+    /// The firmware decides whether it is an input or an output, with a pull-up of
+    /// its own.
+    Bidirectional,
     DigitalIn,
     AnalogIn,
     AudioIn,
@@ -555,7 +559,8 @@ impl LiveCircuit {
     /// Starts out with [`Circuit::idle_settings`].
     ///
     /// Every open-drain pin gets a switch to ground, labelled like the pin and
-    /// open for now. The rule checker has rules of its own for such pins.
+    /// open for now. The rule checker has rules of its own for such pins. A
+    /// bidirectional pin gets switches labelled `high`, `low` and `pull-up`.
     pub fn new(mut circuit: Circuit, coupling: Coupling) -> Self {
         let open_drains = circuit
             .ports
@@ -569,6 +574,8 @@ impl LiveCircuit {
                 normally_closed: false,
             },
         }));
+
+        circuit.add_expander_drivers();
 
         let sections = circuit.sections(coupling);
         let mut section_of = vec![None; circuit.elements.len()];
@@ -642,6 +649,43 @@ impl LiveCircuit {
     /// Elements whose settings can influence `element`, including itself.
     pub fn related(&self, element: usize) -> &[usize] {
         self.section_of[element].map_or(&[], |s| &self.sections[s].elements)
+    }
+}
+
+impl Circuit {
+    fn add_expander_drivers(&mut self) {
+        /// The internal pull-ups of an MCP23017.
+        const PULL_UP_OHMS: f64 = 100_000.0;
+        let ports = self.ports.clone();
+        for port in ports.iter().filter(|p| p.role == PortRole::Bidirectional) {
+            let is_supply =
+                |p: &&Port| p.owner == port.owner && matches!(p.role, PortRole::PowerIn { .. });
+            let supply = ports.iter().find(is_supply).map_or(REFERENCE, |p| p.node);
+            let inside = self.node_count;
+            self.node_count += 1;
+            self.potentials.push(Vec::new());
+            let switch = |name: &str, a, b| Element {
+                label: format!("{} {name}", port.pin),
+                kind: ElementKind::Switch {
+                    a,
+                    b,
+                    normally_closed: false,
+                },
+            };
+            self.elements.extend([
+                switch("high", supply, port.node),
+                switch("low", port.node, REFERENCE),
+                switch("pull-up", supply, inside),
+                Element {
+                    label: format!("{} resistor", port.pin),
+                    kind: ElementKind::Resistor {
+                        a: inside,
+                        b: port.node,
+                        ohms: PULL_UP_OHMS,
+                    },
+                },
+            ]);
+        }
     }
 }
 
@@ -917,7 +961,13 @@ impl<'a> Builder<'a> {
                 builder.port(owner, pin, role, None);
             }
         };
-        use PortRole::{DigitalIn, Ground, OpenDrain, Passive, PowerIn, TriState};
+        use PortRole::{
+            Bidirectional, DigitalIn, Ground, OpenDrain, Passive, PowerIn, PushPull, TriState,
+        };
+        let supply = |min_volts, max_volts| PowerIn {
+            min_volts,
+            max_volts,
+        };
 
         match &component.part {
             PartKind::Resistor(p) => {
@@ -975,6 +1025,129 @@ impl<'a> Builder<'a> {
                 ports(self, &[Passive, Ground]);
                 let range = (p.min_volts, p.max_volts);
                 self.source(label, nodes[0], nodes[1], range, p.output_ohms);
+            }
+            PartKind::GateSource(p) => {
+                ports(self, &[Passive, Ground]);
+                let range = (0.0, p.high_volts);
+                self.source(label, nodes[0], nodes[1], range, p.output_ohms);
+            }
+            PartKind::ResistiveSensor(p) => {
+                ports(self, &[Passive; 2]);
+                let inside = self.new_node();
+                let ohms = p.max_ohms - p.min_ohms;
+                // The end of the track has a resistance of its own.
+                let fixed = (p.min_ohms - POT_END_FRACTION * ohms).max(1.0);
+                self.element(
+                    format!("{label} minimum"),
+                    ElementKind::Resistor {
+                        a: nodes[0],
+                        b: inside,
+                        ohms: fixed,
+                    },
+                );
+                // The part of the track that is left over goes nowhere.
+                let b = self.new_node();
+                self.element(
+                    label,
+                    ElementKind::Pot {
+                        a: inside,
+                        wiper: nodes[1],
+                        b,
+                        ohms,
+                    },
+                );
+            }
+            PartKind::Joystick(p) => {
+                ports(self, &[Ground, Passive, Passive, Passive, Passive]);
+                for (name, wiper) in [("x", nodes[2]), ("y", nodes[3])] {
+                    self.element(
+                        format!("{label}.{name}"),
+                        ElementKind::Pot {
+                            a: nodes[0],
+                            wiper,
+                            b: nodes[1],
+                            ohms: p.ohms,
+                        },
+                    );
+                }
+                self.element(
+                    format!("{label}.switch"),
+                    ElementKind::Switch {
+                        a: nodes[4],
+                        b: nodes[0],
+                        normally_closed: false,
+                    },
+                );
+            }
+            PartKind::ToggleSwitch(_) => {
+                ports(self, &[Passive; 3]);
+                for (name, side) in [("a", nodes[0]), ("b", nodes[2])] {
+                    self.element(
+                        format!("{label} ({name})"),
+                        ElementKind::Switch {
+                            a: side,
+                            b: nodes[1],
+                            normally_closed: name == "a",
+                        },
+                    );
+                }
+            }
+            PartKind::Dotstar(_) => {
+                ports(self, &[Ground, supply(3.0, 5.5), DigitalIn, DigitalIn]);
+            }
+            PartKind::Hd44780(_) => {
+                let mut roles = [DigitalIn; 10];
+                roles[..3].copy_from_slice(&[Ground, supply(3.0, 5.5), Passive]);
+                ports(self, &roles);
+            }
+            PartKind::I2cSensor(p) => {
+                ports(self, &[Ground, supply(3.0, 5.0), OpenDrain, OpenDrain]);
+                self.add_pullups(&label, &nodes, p.onboard_pullup_ohms);
+            }
+            PartKind::Cd4051(_) => {
+                let mut roles = [Passive; 16];
+                roles[9..13].fill(DigitalIn);
+                roles[13..].copy_from_slice(&[supply(3.0, 10.0), Ground, Ground]);
+                ports(self, &roles);
+                // What comes out depends on the firmware. The inputs must not be higher
+                // than the Daisy's own supply, which the ports see to.
+                let volts = self.board.profile().logic_volts();
+                for port in self.circuit.ports.iter_mut().rev().take(16) {
+                    if port.index < 8 {
+                        port.limits = Some((0.0, volts));
+                    }
+                }
+                let output = format!("{label}.common");
+                self.source(output, nodes[8], REFERENCE, (0.0, volts), MUX_OHMS);
+            }
+            PartKind::Cd4021(_) => {
+                let mut roles = [DigitalIn; 14];
+                roles[11..].copy_from_slice(&[PushPull, supply(3.0, 15.0), Ground]);
+                for (pin, role) in roles.iter_mut().enumerate().take(9) {
+                    if self.board.net_of(owner, pin).is_none() {
+                        *role = Passive; // left out on purpose
+                    }
+                }
+                ports(self, &roles);
+                self.logic_output(format!("{label}.q8"), nodes[11], nodes[12]);
+            }
+            PartKind::Hc595(_) => {
+                let mut roles = [PushPull; 16];
+                roles[8..13].fill(DigitalIn);
+                roles[14..].copy_from_slice(&[supply(2.0, 6.0), Ground]);
+                ports(self, &roles);
+                for (pin, name) in component.part.pins().iter().enumerate() {
+                    if roles[pin] == PushPull {
+                        let label = format!("{label}.{}", name.name);
+                        self.logic_output(label, nodes[pin], nodes[14]);
+                    }
+                }
+            }
+            PartKind::Mcp23017(p) => {
+                let mut roles = [Bidirectional; 20];
+                roles[..4].copy_from_slice(&[Ground, supply(1.8, 5.5), OpenDrain, OpenDrain]);
+                ports(self, &roles);
+                self.add_pullups(&label, &nodes, p.onboard_pullup_ohms);
             }
             PartKind::Pushbutton(p) => {
                 ports(self, &[Passive; 2]);
@@ -1104,6 +1277,13 @@ impl<'a> Builder<'a> {
                 }
             }
         }
+    }
+
+    /// A pin that is either at 0 V or at the supply of its chip.
+    fn logic_output(&mut self, label: String, node: Node, supply: Node) {
+        let volts = self.circuit.fixed_volts(supply);
+        let volts = volts.unwrap_or(self.board.profile().logic_volts());
+        self.source(label, node, REFERENCE, (0.0, volts), MCU_OUTPUT_OHMS);
     }
 
     /// Pins are ordered `gnd`, `vcc`, `scl`, `sda`.

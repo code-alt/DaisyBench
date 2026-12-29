@@ -30,8 +30,6 @@ pub struct Wizard {
     options: NewProject,
     /// Where DaisyBench is on this computer.
     home: Option<PathBuf>,
-    /// What went wrong when the project was created.
-    pub error: Option<String>,
     is_new: bool,
     checked: Option<(PathBuf, NewProject, Instant, Option<String>)>,
 }
@@ -54,7 +52,6 @@ impl Wizard {
             location: location.display().to_string(),
             options,
             home: mcu_runtime::home(),
-            error: None,
             is_new: true,
             checked: None,
         }
@@ -103,9 +100,13 @@ impl Wizard {
             ui.add_space(10.0);
 
             let problem = self.problem();
-            let (text, color) = match self.error.as_ref().or(problem.as_ref()) {
+            let (text, color) = match &problem {
                 Some(problem) => (problem.clone(), theme::ERROR),
-                None => (format!("Creates {}", self.folder().display()), theme::DIM),
+                None => {
+                    let folder = self.folder();
+                    let text = format!("Ctrl+S will save it in {}", folder.display());
+                    (text, theme::DIM)
+                }
             };
             ui.label(RichText::new(text).color(color));
             ui.add_space(6.0);
@@ -138,7 +139,6 @@ impl Wizard {
     }
 
     fn place(&mut self, ui: &mut Ui) {
-        let before = (self.name.clone(), self.location.clone());
         egui::Grid::new("project place")
             .num_columns(2)
             .show(ui, |ui| {
@@ -181,9 +181,6 @@ impl Wizard {
                 });
                 ui.end_row();
             });
-        if before != (self.name.clone(), self.location.clone()) {
-            self.error = None;
-        }
     }
 
     fn starter(&mut self, ui: &mut Ui) {

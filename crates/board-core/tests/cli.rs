@@ -31,7 +31,7 @@ fn temp_file(name: &str) -> PathBuf {
 
 #[test]
 fn good_board_exits_with_0() {
-    let demo = repo_file("boards/expression_delay.json");
+    let demo = repo_file("tests/bench/board.json");
     let output = board_check(&["check", demo.to_str().unwrap()]);
     assert_eq!(output.status.code(), Some(0), "{}", stdout(&output));
     assert_eq!(stdout(&output).trim(), "0 error(s), 0 warning(s)");
@@ -39,7 +39,7 @@ fn good_board_exits_with_0() {
 
 #[test]
 fn faulty_board_exits_with_1_and_reports_json() {
-    let demo = std::fs::read_to_string(repo_file("boards/expression_delay.json")).unwrap();
+    let demo = std::fs::read_to_string(repo_file("tests/bench/board.json")).unwrap();
     // Feed the knobs from 5 V instead of the module's 3.3 V output.
     let faulty = demo
         .replace(
@@ -67,7 +67,7 @@ fn faulty_board_exits_with_1_and_reports_json() {
 
 #[test]
 fn wiring_to_a_missing_pin_exits_with_1() {
-    let demo = std::fs::read_to_string(repo_file("boards/expression_delay.json")).unwrap();
+    let demo = std::fs::read_to_string(repo_file("tests/bench/board.json")).unwrap();
     let path = temp_file("misnamed.json");
     std::fs::write(&path, demo.replace("\"U1.A1\"", "\"U1.A99\"")).unwrap();
     let text = board_check(&["check", path.to_str().unwrap()]);

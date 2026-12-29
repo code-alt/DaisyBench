@@ -286,7 +286,7 @@ fn a_missing_device_is_reported_and_replaced_by_silence() {
 
 #[test]
 fn the_demo_runs_live() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../firmware/expression_delay");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/bench");
     let project = Project::open(path).unwrap();
     let board = load_board(&project, None).unwrap();
     let settings = AudioSettings {

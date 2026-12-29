@@ -1,4 +1,4 @@
 {
   "$schema": "../../schemas/daisybench.schema.json",
-  "board": "../../boards/expression_delay.json"
+  "board": "board.json"
 }

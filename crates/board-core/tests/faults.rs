@@ -68,6 +68,62 @@ fn button_that_shorts_the_supply_when_pressed() {
 }
 
 #[test]
+fn a_toggle_switch_chooses_between_supplies() {
+    let bench = |positions, side| {
+        Bench::new()
+            .part("SW1", "toggle_switch", json!({ "positions": positions }))
+            .pin("D7", GpioIn)
+            .wire("3V3", "SW1.a")
+            .wire(side, "SW1.b")
+            .wire("SIGNAL", "SW1.common")
+            .wire("SIGNAL", "U1.D7")
+            .check()
+    };
+    no_errors(&bench(2, "GND"));
+    // The one with a position in the middle leaves the pin open there.
+    only_error(&bench(3, "GND"), Rule::FloatingInput);
+    only_error(&bench(2, "OPEN"), Rule::FloatingInput);
+}
+
+#[test]
+fn a_multiplexer_passes_on_no_more_than_3v3() {
+    let bench = |volts| {
+        Bench::new()
+            .part("U2", "cd4051", json!({}))
+            .pin("A0", Adc)
+            .rail("HIGH", volts)
+            .wire("HIGH", "U2.x0")
+            .wire("3V3", "U2.vcc")
+            .wire("GND", "U2.gnd")
+            .wire("GND", "U2.vee")
+            .wire("GND", "U2.inh")
+            .wire("GND", "U2.a")
+            .wire("GND", "U2.b")
+            .wire("GND", "U2.c")
+            .wire("OUT", "U2.common")
+            .wire("OUT", "U1.A0")
+            .check()
+    };
+    no_errors(&bench(3.0));
+    assert!(bench(5.0).has_errors());
+}
+
+#[test]
+fn an_expander_reads_a_button_with_its_own_pull_up() {
+    let report = Bench::new()
+        .part("U2", "mcp23017", json!({}))
+        .part("SW1", "pushbutton", json!({}))
+        .wire("3V3", "U2.vcc")
+        .wire("GND", "U2.gnd")
+        .wire("BUTTON", "U2.a0")
+        .wire("BUTTON", "SW1.1")
+        .wire("GND", "SW1.2")
+        .check();
+    let codes = error_codes(&report);
+    assert!(!codes.contains(&Rule::FloatingInput.code()), "{report}");
+}
+
+#[test]
 fn supplies_shorted_through_two_buttons_in_series() {
     let report = Bench::new()
         .part("SW1", "pushbutton", json!({}))

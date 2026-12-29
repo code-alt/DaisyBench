@@ -1,7 +1,6 @@
 //! The `daisybench` program. See `--help`.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::mpsc::{Receiver, channel};
 
@@ -83,19 +82,8 @@ fn parse(
         }
     }
     let first_time = options.settings.as_deref().is_none_or(|p| !p.exists());
-    if options.project.is_none() && first_time {
-        options.project = demo();
-    }
+    options.welcome = options.project.is_none() && first_time;
     Ok((options, pictures))
-}
-
-/// The demo, if this program was built in the repository.
-fn demo() -> Option<PathBuf> {
-    let program = std::env::current_exe().ok()?;
-    let mut demos = program
-        .ancestors()
-        .map(|folder| folder.join("firmware/expression_delay"));
-    demos.find(|demo| demo.is_dir())
 }
 
 /// A daisy.
@@ -215,7 +203,7 @@ mod tests {
         assert_eq!(options.settings.unwrap(), Path::new("s.json"));
         assert!(options.silent);
         let first_time = parsed("--settings does/not/exist.json").unwrap();
-        assert!(first_time.project.unwrap().ends_with("expression_delay"));
+        assert!(first_time.welcome && !options.welcome);
         let picture = parsed("--screenshot board.png").unwrap();
         assert!(picture.silent && picture.settings.is_none());
         assert_eq!(picture.screenshot.unwrap().path, Path::new("board.png"));

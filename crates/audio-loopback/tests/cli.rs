@@ -284,7 +284,7 @@ fn a_run_can_be_inspected() {
 
 #[test]
 fn displays_leds_and_tests_can_be_inspected() {
-    let demo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../firmware/expression_delay");
+    let demo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/bench");
     let demo = demo.to_str().unwrap();
     let dir = tempfile::tempdir().unwrap();
     let (output, text) = run(

@@ -133,8 +133,40 @@ const SPI_BUS: BusPins = &[
     ("res", &[PinMode::GpioOut]),
 ];
 
+const DATA_LINE: &[PinMode] = &[PinMode::GpioOut];
+const MULTIPLEXER: BusPins = &[
+    ("common", &[PinMode::Adc, PinMode::GpioIn]),
+    ("a", DATA_LINE),
+    ("b", DATA_LINE),
+    ("c", DATA_LINE),
+];
+const INPUT_REGISTER: BusPins = &[
+    ("q8", &[PinMode::GpioIn]),
+    ("clk", DATA_LINE),
+    ("latch", DATA_LINE),
+];
+const OUTPUT_REGISTER: BusPins = &[
+    ("ser", DATA_LINE),
+    ("srclk", DATA_LINE),
+    ("rclk", DATA_LINE),
+];
+const CHARACTER_DISPLAY: BusPins = &[
+    ("rs", DATA_LINE),
+    ("en", DATA_LINE),
+    ("d4", DATA_LINE),
+    ("d5", DATA_LINE),
+    ("d6", DATA_LINE),
+    ("d7", DATA_LINE),
+];
+
 fn bus_pins(part: &PartKind) -> BusPins {
     match part {
+        PartKind::Dotstar(_) => SPI_BUS,
+        PartKind::I2cSensor(_) | PartKind::Mcp23017(_) => I2C_BUS,
+        PartKind::Cd4051(_) => MULTIPLEXER,
+        PartKind::Cd4021(_) => INPUT_REGISTER,
+        PartKind::Hc595(_) => OUTPUT_REGISTER,
+        PartKind::Hd44780(_) => CHARACTER_DISPLAY,
         PartKind::Ssd1306(p) if p.bus == DisplayBus::Spi => SPI_BUS,
         PartKind::SpiDevice(_) => SPI_BUS,
         PartKind::Ssd1306(_) | PartKind::I2cDevice(_) => I2C_BUS,

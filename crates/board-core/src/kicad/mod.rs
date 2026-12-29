@@ -330,7 +330,11 @@ fn recognise(symbol: &Symbol) -> Result<PartKind, Option<String>> {
     }
     if is("r_potentiometer") {
         let (ohms, taper) = parse_pot(symbol.value).ok_or_else(unreadable)?;
-        return Ok(PartKind::Potentiometer(Potentiometer { ohms, taper }));
+        return Ok(PartKind::Potentiometer(Potentiometer {
+            ohms,
+            taper,
+            ..Default::default()
+        }));
     }
     if matches!(part.as_str(), "r" | "r_small" | "r_us" | "r_small_us") {
         let ohms = parse_quantity(symbol.value).ok_or_else(unreadable)?;
@@ -345,6 +349,12 @@ fn recognise(symbol: &Symbol) -> Result<PartKind, Option<String>> {
     }
     if is("sw_push") || is("sw_spst") {
         return Ok(PartKind::Pushbutton(Pushbutton::default()));
+    }
+    if is("sw_spdt") {
+        return Ok(PartKind::ToggleSwitch(Default::default()));
+    }
+    if is("r_photo") || part == "ldr03" || part == "ldr07" {
+        return Ok(PartKind::ResistiveSensor(Default::default()));
     }
     if is("rotaryencoder") {
         return Ok(PartKind::RotaryEncoder(RotaryEncoder::default()));

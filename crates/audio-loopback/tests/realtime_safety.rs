@@ -53,7 +53,7 @@ fn the_counter_works() {
 
 #[test]
 fn playing_and_swapping_firmware_does_not_allocate() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../firmware/expression_delay");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/bench");
     let io = McuIo::new(3.3);
     let project = Project::open(path).unwrap();
     let (mut session, mut engine) = Session::new(io.clone(), Toolchain::find().unwrap(), project);
@@ -78,7 +78,7 @@ fn playing_and_swapping_firmware_does_not_allocate() {
 
 #[test]
 fn the_live_path_does_not_allocate() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../firmware/expression_delay");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/bench");
     let project = Project::open(path).unwrap();
     let toolchain = Toolchain::find().unwrap();
     let (mut session, engine) = Session::new(McuIo::new(3.3), toolchain, project);

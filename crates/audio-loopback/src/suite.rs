@@ -104,6 +104,9 @@ pub struct TestCase {
     /// Messages that the firmware must send, in this order.
     #[serde(default)]
     pub sends_midi: Vec<Vec<u8>>,
+    /// Text that must be on a character display at the end, by the display's name.
+    #[serde(default)]
+    pub shows: BTreeMap<String, String>,
 }
 
 fn one_second() -> f64 {
@@ -145,7 +148,8 @@ pub enum Measure {
     PeakTime,
     /// Average current through the LED `name`, in milliamperes.
     LedMa,
-    /// Lit pixels on the display `name` at the end.
+    /// Lit pixels on the display, or lit LEDs on the strip or button grid, `name` at
+    /// the end.
     LitPixels,
 }
 
@@ -218,9 +222,13 @@ impl Check {
             }
             Measure::LitPixels => {
                 let display = run.displays.iter().find(|(display, _)| display == name);
-                let (_, frame) =
-                    display.ok_or_else(|| format!("there is no display called {name}"))?;
-                frame.lit() as f64
+                let strip = run.lights.iter().find(|(strip, _)| strip == name);
+                let lit = match (display, strip) {
+                    (Some((_, frame)), _) => frame.lit(),
+                    (_, Some((_, colors))) => colors.iter().filter(|&&c| c != [0; 3]).count(),
+                    _ => return Err(format!("there is no display called {name}")),
+                };
+                lit as f64
             }
         })
     }
@@ -329,12 +337,12 @@ impl Suite {
 /// Tests that any well-behaved firmware passes: typical signals, with all knobs
 /// centred, down and up, plus a button press or encoder turn along the way.
 fn baseline(panel: &Panel) -> Vec<TestCase> {
-    use sim_devices::ControlKind::{Button, Cv, Encoder, Knob};
+    use sim_devices::ControlKind::{Button, Encoder, Knob, Range, Toggle};
 
     let positions = |value: f64| -> BTreeMap<String, f64> {
         let knobs = panel
             .controls()
-            .filter(|c| matches!(c.kind, Knob | Cv { .. }));
+            .filter(|c| matches!(c.kind, Knob | Range { .. }));
         knobs.map(|c| (c.name.clone(), value)).collect()
     };
     let sweep = Signal::Sweep {
@@ -370,7 +378,7 @@ fn baseline(panel: &Panel) -> Vec<TestCase> {
     for (index, control) in panel.controls().enumerate() {
         let index = index as f64;
         let curve = match control.kind {
-            Knob | Cv { .. } => Curve::Lfo {
+            Knob | Range { .. } => Curve::Lfo {
                 waveform: Default::default(),
                 hz: 0.7 + 0.31 * index,
                 from: 0.0,
@@ -380,6 +388,11 @@ fn baseline(panel: &Panel) -> Vec<TestCase> {
             Button => Curve::Steps {
                 values: vec![0.0, 1.0],
                 every: 0.11 + 0.02 * index,
+                repeat: true,
+            },
+            Toggle { .. } => Curve::Steps {
+                values: vec![0.0, 0.5, 1.0],
+                every: 0.23 + 0.02 * index,
                 repeat: true,
             },
             Encoder => Curve::Ramp {
@@ -409,6 +422,7 @@ impl TestCase {
             checks: Vec::new(),
             prints: Vec::new(),
             sends_midi: Vec::new(),
+            shows: BTreeMap::new(),
         }
     }
 
@@ -523,6 +537,15 @@ impl TestCase {
             }
         }
         let mut sent = run.midi.iter();
+        for (name, expected) in &self.shows {
+            match run.texts.iter().find(|(display, _)| display == name) {
+                None => failures.push(format!("there is no character display called {name}")),
+                Some((_, lines)) if !lines.iter().any(|line| line.contains(expected)) => {
+                    failures.push(format!("{name} does not show {expected:?}, but {lines:?}"));
+                }
+                Some(_) => {}
+            }
+        }
         for expected in &self.sends_midi {
             if !sent.any(|message| message.bytes == *expected) {
                 failures.push(format!(

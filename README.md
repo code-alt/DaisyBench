@@ -5,17 +5,7 @@ checked for wiring mistakes, then run the same C++ firmware on your PC that you
 will put on the board, with live audio and MIDI. One button sends it to a real Daisy
 Seed.
 
-![The demo running in the workbench](docs/workbench.png)
-
-## Status
-
-| Phase | Contents | State |
-| --- | --- | --- |
-| 1 | `board-core`: board format, Daisy Seed pin map, KiCad import, electrical rule checker | Done |
-| 2 | `mcu-runtime`, `sim-devices`, `audio-loopback`: libDaisy desktop shim, C ABI, hot reload, demo firmware, headless test harness | Done |
-| 3 | `audio-loopback`: real-time audio and MIDI through `cpal` and `midir` | Done |
-| 4 | `daisybench`: breadboard editor, scopes, FFT, MIDI keyboard and OLED preview | Done |
-| 5 | `daisy-link`: builds for the real Daisy and sends it over USB; code editor in the window | Done |
+![A touch synth running in the workbench](docs/workbench.png)
 
 ## Get it (Windows 10 or 11, 64 bit)
 
@@ -27,15 +17,31 @@ Seed.
 There is nothing else to install: the compilers and libraries are included. Windows
 may warn about the program because it is not signed; choose More info > Run anyway.
 
-The first time, it opens the demo and plays it through the default output at
--12 dB. The input is off; choose a test tone, a WAV file or a device under
+The first time, it opens a small synth and plays it through the default
+output at -12 dB. The input is off; choose a test tone, a WAV file or a device under
 "Audio and MIDI". The [daisybench README](crates/daisybench/README.md) explains
 the window.
 
 File > New project starts one of your own: for a Seed or a Daisy Pod, with a working volume
-knob, a tone, synth, delay, drum machine or looper to change to your liking, or with
-nothing but the Daisy. The Code tab has its program. Edit it right there, or in your own editor;
+knob, a tone, synth, delay, drum machine, looper or touch synth to change to your liking,
+or with nothing but the Daisy. Nothing is saved until you press Ctrl+S, so try as many as
+you like. The Code tab has the program. Edit it right there, or in your own editor;
 each time you save, the new version plays.
+
+## What you can wire up
+
+- **Controls:** knobs, sliders, buttons, toggle switches, encoders, joysticks, expression
+  pedals, control voltages and gates
+- **Sensors:** light, force, touch (MPR121), motion (ICM-20948), distance, colour and
+  gestures (APDS-9960), pressure (DPS310), magnetic field (TLV493D), and the NeoTrellis
+  button grid
+- **Lights and displays:** LEDs, RGB LEDs, APA102 strips, OLEDs in black and white, grey and
+  colour, and character LCDs
+- **More pins:** 4051 multiplexers, 4021 and 74HC595 shift registers, and the MCP23017
+- Resistors, capacitors, audio jacks, and generic parts for everything else
+
+The chips and sensors answer libDaisy's own drivers. The sensors and the chips for
+more pins have not been compared with real hardware yet.
 
 ## Put it on a real Daisy
 
@@ -76,34 +82,25 @@ hear each change as it is saved.
 # The workbench
 cargo run --release -p daisybench
 
-cargo build --workspace
+cargo build --release --workspace
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 
-# Check the demo board
-cargo run -p board-core --bin board-check -- check boards\expression_delay.json
-
-# Compile the demo firmware and run its audio tests
-cargo run --release -p audio-loopback --bin daisybench-test -- firmware\expression_delay
-
-# Start a project, and see what its firmware does
-cargo run --release -p audio-loopback --bin daisybench-test -- new C:\synths\my-delay
-cargo run --release -p audio-loopback --bin daisybench-test -- inspect C:\synths\my-delay --input sine
-
-# Play the demo live, with a test tone as its input
-cargo run --release -p audio-loopback --bin daisybench-live -- firmware\expression_delay --input sine
+# Start a project, run its tests, and see what its firmware does
+target\release\daisybench-test new C:\synths\my-delay --starter delay
+target\release\daisybench-test C:\synths\my-delay
+target\release\daisybench-test inspect C:\synths\my-delay --input sine
 ```
 
 ## Layout
 
 ```text
-boards/              example boards (board.json files)
 schemas/             JSON Schemas for board.json, tests.json and daisybench.json
 AGENTS.md            guide for AI coding tools
-firmware/            demo firmware, libDaisy desktop shim and vendored libraries
+firmware/            libDaisy desktop shim and vendored libraries
 crates/board-core/   board format, circuit model and electrical rules
 crates/mcu-runtime/  compiles, runs and hot-swaps firmware
-crates/sim-devices/  knobs, buttons, LEDs, displays and automation
+crates/sim-devices/  knobs, sensors, LEDs, displays, chips and automation
 crates/audio-loopback/  test signals, live audio and MIDI; daisybench-test and daisybench-live
 crates/daisy-link/   builds for a real Daisy and sends it; daisybench-flash
 crates/daisybench/   the window
@@ -111,9 +108,7 @@ scripts/daisy-kit.ps1  gets the compiler and the libraries for a real Daisy
 scripts/package.ps1  makes the download, with the compilers in it
 ```
 
-Each folder has a README of its own.
-
-Every directory in `crates/` is a workspace member automatically.
+Most folders have a README of their own.
 
 To publish a new version, change it in `Cargo.toml` and push a tag such as `v0.2.0`.
 GitHub then tests it, builds the download and adds it to the releases.

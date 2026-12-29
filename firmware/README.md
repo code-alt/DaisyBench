@@ -1,6 +1,5 @@
 # Firmware
 
-- `expression_delay/`: demo firmware, for the board in `boards/expression_delay.json`.
 - `shim/`: the desktop version of libDaisy's hardware layer.
 - `third_party/`: hardware-independent parts of libDaisy and DaisySP, with their licenses.
 
@@ -13,7 +12,7 @@ project is a folder with C++ source code that includes `daisy_seed.h` and
 ```jsonc
 // daisybench.json; paths are relative to this folder
 {
-  "board": "../../boards/expression_delay.json",
+  "board": "board.json",
   "include_dirs": ["lib"],
   "defines": ["MY_OPTION=1"]
 }
@@ -23,7 +22,7 @@ project is a folder with C++ source code that includes `daisy_seed.h` and
 [audio-loopback](../crates/audio-loopback/README.md).
 
 ```powershell
-daisybench-test firmware\expression_delay
+daisybench-test C:\synths\my-delay
 ```
 
 The programs are next to `daisybench.exe`, or in `target\release` after `cargo build
@@ -92,8 +91,8 @@ f_mount(&fsi.GetSDFileSystem(), "/", 1);
 `daisybench-flash` does so on the command line:
 
 ```powershell
-daisybench-flash build firmware\expression_delay   # needs no Daisy
-daisybench-flash send firmware\expression_delay
+daisybench-flash build C:\synths\my-delay   # needs no Daisy
+daisybench-flash send C:\synths\my-delay
 ```
 
 Everything for that is in the `daisy` folder of downloads. In a copy of the source code,
@@ -111,8 +110,7 @@ and use these versions to get what the simulation runs:
 | [libDaisy](https://github.com/electro-smith/libDaisy) | `d74d16d43e4b3079725552ea9bbabc0114292ce7` |
 | [DaisySP](https://github.com/electro-smith/DaisySP) | `2c72eaf9eac5fc0dca1919d65d606da907832618` |
 
-The demo fills 109 of the 128 KB of internal flash. It has not been run on a board, but
-other firmware built this way has, on a Daisy Seed3.
+Firmware built this way has been run on a Daisy Seed3.
 
 ## How faithful is it?
 
@@ -124,6 +122,8 @@ display drivers are the real ones. What they talk to is simulated:
 | Audio callback | Same block size and sample rate; samples are not rounded to 24 bits. On the board, libDaisy's 48 kHz are 48014 Hz |
 | ADC | 16 bit, refreshed before every audio block; no noise |
 | GPIO, PWM, DAC | Levels, duty cycles and values; no waveforms |
+| Multiplexers | Every channel is read before every audio block, with the select pins switched as by `InitMux` |
+| Sensors and chips | Their registers, as libDaisy's drivers use them. A new measurement is always ready, without noise |
 | I2C, SPI | Whole transfers, which take as long as on the wire. DMA finishes at once |
 | USB and serial MIDI | Connected to the workbench; other USB and serial traffic goes to the log |
 | Timers | Callbacks run before each audio block, or each millisecond without audio |
@@ -132,8 +132,7 @@ display drivers are the real ones. What they talk to is simulated:
 | `rand()` | The same numbers as on the Daisy, from 0 to 2147483647 |
 | SDRAM | Filled with noise by `hw.Init()`, as nothing clears it on hardware |
 
-Not simulated: ADC multiplexers (every input reads the pin itself), a second
-codec, USB host (`hid/usb_host.h` is missing), ARM's CMSIS-DSP (`arm_math.h`), disabling
+Not simulated: a second codec, USB host (`hid/usb_host.h` is missing), ARM's CMSIS-DSP (`arm_math.h`), disabling
 interrupts, instructions in `asm` (they are skipped, except that `bkpt` stops the
 firmware), fixed addresses such as 0xC0000000 for the SDRAM, and CPU speed. A desktop
 computer is much faster than the STM32H7, so firmware that runs here may still be too slow

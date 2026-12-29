@@ -1,7 +1,7 @@
 //! Where a part's body and pins are, on a grid of 2.54 mm.
 
 use board_core::PartKind;
-use board_core::parts::{DisplayBus, JackDirection};
+use board_core::parts::{DisplayBus, JackDirection, PotStyle, SensorModel};
 use board_core::schema::Placement;
 use eframe::egui::{Pos2, Rect, Vec2, pos2, vec2};
 
@@ -62,14 +62,54 @@ impl Footprint {
                 body: body(1.6, 1.6),
                 pins: vec![pin(-2.0, 0.0, LEFT), pin(2.0, 0.0, RIGHT)],
             },
+            PartKind::Potentiometer(p) if p.style == PotStyle::Slider => Self {
+                body: body(2.0, 5.0),
+                pins: [-1.0, 0.0, 1.0].map(|x| pin(x, 5.0, DOWN)).into(),
+            },
+            PartKind::Joystick(_) => Self {
+                body: body(5.0, 4.0),
+                pins: row(5, 4.0, DOWN).collect(),
+            },
+            PartKind::ToggleSwitch(_) => Self {
+                body: body(3.0, 2.0),
+                pins: row(3, 2.0, DOWN).collect(),
+            },
+            PartKind::Dotstar(_) => Self {
+                body: body(7.0, 3.0),
+                pins: row(4, -3.0, UP).collect(),
+            },
+            PartKind::Hd44780(_) => Self {
+                body: body(10.0, 4.0),
+                pins: row(10, -4.0, UP).collect(),
+            },
+            PartKind::I2cSensor(p) => {
+                let (half_width, half_height) = match p.model {
+                    SensorModel::Mpr121 => (6.0, 3.0),
+                    SensorModel::Neotrellis => (5.0, 6.0),
+                    SensorModel::Icm20948 => (5.0, 8.0),
+                    SensorModel::Apds9960 => (5.0, 6.0),
+                    SensorModel::Dps310 => (5.0, 3.0),
+                    SensorModel::Tlv493d => (5.0, 4.0),
+                };
+                Self {
+                    body: body(half_width, half_height),
+                    pins: row(4, -half_height, UP).collect(),
+                }
+            }
+            PartKind::Cd4051(_) | PartKind::Cd4021(_) | PartKind::Hc595(_) => {
+                Self::dual_row(part.pins().len(), 5.0)
+            }
+            PartKind::Mcp23017(_) => Self::dual_row(20, 5.0),
             PartKind::Potentiometer(_) | PartKind::ExpressionPedal(_) => Self {
                 body: body(3.0, 3.0),
                 pins: row(3, 3.0, DOWN).collect(),
             },
-            PartKind::CvSource(_) => Self {
-                body: body(3.0, 3.0),
-                pins: vec![pin(-1.0, 3.0, DOWN), pin(1.0, 3.0, DOWN)],
-            },
+            PartKind::CvSource(_) | PartKind::GateSource(_) | PartKind::ResistiveSensor(_) => {
+                Self {
+                    body: body(3.0, 3.0),
+                    pins: vec![pin(-1.0, 3.0, DOWN), pin(1.0, 3.0, DOWN)],
+                }
+            }
             PartKind::RotaryEncoder(_) => Self {
                 body: body(3.0, 3.0),
                 // a and b with the common contact between them, as on the part.
@@ -179,7 +219,27 @@ mod tests {
                 pins: pins.collect(),
             })
         };
-        vec![
+        let sensors = SensorModel::ALL.map(|model| {
+            PartKind::I2cSensor(board_core::parts::I2cSensor {
+                model,
+                ..Default::default()
+            })
+        });
+        let mut parts = vec![
+            PartKind::GateSource(Default::default()),
+            PartKind::ResistiveSensor(Default::default()),
+            PartKind::Joystick(Default::default()),
+            PartKind::ToggleSwitch(Default::default()),
+            PartKind::Dotstar(Default::default()),
+            PartKind::Hd44780(Default::default()),
+            PartKind::Cd4051(Default::default()),
+            PartKind::Cd4021(Default::default()),
+            PartKind::Hc595(Default::default()),
+            PartKind::Mcp23017(Default::default()),
+            PartKind::Potentiometer(board_core::parts::Potentiometer {
+                style: PotStyle::Slider,
+                ..Default::default()
+            }),
             PartKind::Resistor(Resistor { ohms: 1.0 }),
             PartKind::Capacitor(board_core::parts::Capacitor { farads: 1.0 }),
             PartKind::Potentiometer(Default::default()),
@@ -205,7 +265,9 @@ mod tests {
             generic(0),
             generic(1),
             generic(7),
-        ]
+        ];
+        parts.extend(sensors);
+        parts
     }
 
     #[test]

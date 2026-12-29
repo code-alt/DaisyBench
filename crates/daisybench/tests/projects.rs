@@ -7,7 +7,7 @@ use std::sync::mpsc::{Receiver, channel};
 
 use audio_loopback::{NewProject, Starter};
 use common::{
-    SIZE, Window, click, double_click, open, pass, place, repository, wait, wait_for_firmware,
+    SIZE, Window, add, click, double_click, open, pass, place, repository, wait, wait_for_firmware,
 };
 use daisybench::settings::Settings;
 use daisybench::system::Launch;
@@ -87,7 +87,8 @@ fn a_project_is_created_as_wished() {
     window.key_press_modifiers(Modifiers::COMMAND, Key::N);
     pass(&mut window, 0.1);
     let folder = place.projects().join("my-project");
-    assert!(has(&window, &format!("Creates {}", folder.display())));
+    let place_text = format!("Ctrl+S will save it in {}", folder.display());
+    assert!(has(&window, &place_text));
     // The user sees where DaisyBench is on this computer.
     let home = mcu_runtime::home().unwrap().display().to_string();
     assert!(has(&window, &home));
@@ -107,8 +108,23 @@ fn a_project_is_created_as_wished() {
 
     wait_for_firmware(&mut window);
     assert!(!has(&window, "Start with"));
+    // It plays already, but nothing is kept before it is saved.
     let folder = place.projects().join("Drone");
+    assert_eq!(std::fs::read_dir(place.projects()).unwrap().count(), 0);
+    assert!(place.settings().project.is_none());
+    assert!(has(&window, "Drone  (not saved yet)"));
+    let temporary = window.state().project().unwrap().directory().to_owned();
+    assert!(temporary.exists());
+    window.key_press_modifiers(Modifiers::COMMAND, Key::S);
+    window.step();
+    assert!(!temporary.exists());
+    assert!(!has(&window, "(not saved yet)"));
+    wait_for_firmware(&mut window);
     assert_eq!(window.state().project().unwrap().directory(), folder);
+    assert_eq!(
+        window.state().document().path().unwrap(),
+        folder.join("board.json")
+    );
     let board = window.state().document().board();
     assert_eq!(board.name, "Drone");
     assert!(board.components.is_empty());
@@ -194,15 +210,23 @@ fn enter_creates_and_escape_does_not() {
     assert!(!has(&window, "Start with"));
     assert_eq!(std::fs::read_dir(place.projects()).unwrap().count(), 0);
 
-    click(&mut window, "New project…");
-    window.key_press(Key::Enter);
-    wait_for_firmware(&mut window);
-    assert!(place.projects().join("my-project/main.cpp").exists());
+    // Those that nobody has touched leave nothing behind, and do not ask.
+    for _ in 0..2 {
+        window.state_mut().show_left(Left::Files);
+        window.step();
+        window.key_press_modifiers(Modifiers::COMMAND, Key::N);
+        pass(&mut window, 0.1);
+        window.key_press(Key::Enter);
+        pass(&mut window, 0.1);
+        wait_for_firmware(&mut window);
+        assert!(has(&window, "my-project  (not saved yet)"));
+    }
+    assert_eq!(std::fs::read_dir(place.projects()).unwrap().count(), 0);
 
     // Changes to the board that is open are not lost.
     window.state_mut().show_left(Left::Parts);
     window.step();
-    click(&mut window, "Capacitor");
+    add(&mut window, "Capacitor");
     window.key_press_modifiers(Modifiers::COMMAND, Key::N);
     pass(&mut window, 0.1);
     // Keys belong to the dialog now.
@@ -212,13 +236,47 @@ fn enter_creates_and_escape_does_not() {
     window.step();
     assert!(window.state().document().is_dirty());
     click(&mut window, "Create");
-    assert!(has(&window, "Not saved yet: the board"));
+    assert!(has(&window, "Not saved yet: the new project my-project"));
     click(&mut window, "Save");
     wait_for_firmware(&mut window);
-    let folder = place.projects().join("my-project-2");
-    assert_eq!(window.state().project().unwrap().directory(), folder);
     let saved = place.projects().join("my-project/board.json");
     assert!(std::fs::read_to_string(saved).unwrap().contains("\"C1\""));
+    // The next one has the same name, as that was free when the dialog came up.
+    window.key_press_modifiers(Modifiers::COMMAND, Key::S);
+    window.step();
+    let folder = place.projects().join("my-project-2");
+    assert_eq!(window.state().project().unwrap().directory(), folder);
+}
+
+/// Code that was typed into a new project is work, too.
+#[test]
+fn a_new_project_is_saved_with_its_code() {
+    let place = Place::new();
+    let (mut window, launched) = place.open(None);
+    window.key_press_modifiers(Modifiers::COMMAND, Key::N);
+    pass(&mut window, 0.1);
+    window.key_press(Key::Enter);
+    wait_for_firmware(&mut window);
+    click(&mut window, "Show folder");
+    assert!(launched.try_recv().is_err());
+    assert!(has(&window, "Save the project first"));
+
+    click(&mut window, "Code");
+    let text = window.get_by_role(Role::MultilineTextInput);
+    text.focus();
+    window.step();
+    type_text(&mut window, "// mine\n");
+    window.key_press_modifiers(Modifiers::COMMAND, Key::S);
+    window.step();
+    let main = place.projects().join("my-project/main.cpp");
+    assert!(std::fs::read_to_string(&main).unwrap().contains("// mine"));
+    // The open file has moved along.
+    pass(&mut window, 1.2);
+    type_text(&mut window, "// more\n");
+    window.key_press_modifiers(Modifiers::COMMAND, Key::S);
+    window.step();
+    assert!(std::fs::read_to_string(&main).unwrap().contains("// more"));
+    wait_for_firmware(&mut window);
 }
 
 #[test]
@@ -317,12 +375,10 @@ fn a_project_from_another_computer_is_corrected() {
     assert!(has(&window, "now points to DaisyBench on this computer"));
     assert_eq!(std::fs::read_to_string(&guide).unwrap(), text);
 
-    // The demo is part of DaisyBench and has nothing to correct.
-    let demo = repository().join("firmware/expression_delay");
+    // A project without a guide has nothing to correct.
+    let demo = repository().join("tests/bench");
     let (mut window, _) = place.open(Some(&demo));
     window.state_mut().show_left(Left::Files);
     pass(&mut window, 0.1);
     assert!(!has(&window, "now points to"));
-    // Its board is in another folder, but belongs to it.
-    assert!(window.query_by_label("expression_delay.json").is_some());
 }

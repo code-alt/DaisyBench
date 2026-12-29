@@ -10,17 +10,17 @@ Sends sound through firmware in two ways:
 ## Commands (PowerShell, from the repository root)
 
 ```powershell
-cargo build -p audio-loopback
+cargo build --release -p audio-loopback
 cargo test -p audio-loopback
 
 # Run a project's tests
-cargo run --release -p audio-loopback --bin daisybench-test -- firmware\expression_delay
+target\release\daisybench-test C:\synths\my-delay
 
 # The same for scripts, keeping the audio
-cargo run --release -p audio-loopback --bin daisybench-test -- firmware\expression_delay --json --save out
+target\release\daisybench-test C:\synths\my-delay --json --save out
 
 # Process a WAV file
-cargo run --release -p audio-loopback --bin daisybench-test -- render firmware\expression_delay --in guitar.wav --out wet.wav --set EXP1=0.5
+target\release\daisybench-test render C:\synths\my-delay --in guitar.wav --out wet.wav --set RV1=0.5
 ```
 
 The exit status is 0 if everything passed, 1 if a test failed and 2 if nothing
@@ -30,17 +30,17 @@ those of the compiler.
 ## Seeing what the firmware does
 
 `inspect` runs the firmware once, without the window and without a sound, and
-prints levels, pitch, LED currents, voltages, pins, printed text, MIDI and what is
-on the displays and the SD card:
+prints levels, pitch, LED currents and colours, voltages, pins, printed text, MIDI and
+what is on the displays and the SD card:
 
 ```powershell
-cargo run --release -p audio-loopback --bin daisybench-test -- inspect firmware\expression_delay --set EXP1=1 --input sine:220 --seconds 2
+target\release\daisybench-test inspect C:\synths\my-delay --set RV1=1 --input sine:220 --seconds 2
 
 # What one of the tests does, with the sound and pictures of the displays in "out"
-cargo run --release -p audio-loopback --bin daisybench-test -- inspect firmware\expression_delay --test "toe down" --save out --json
+target\release\daisybench-test inspect C:\synths\my-delay --test "echo" --save out --json
 
 # Notes for the firmware: seconds, then bytes in hexadecimal
-cargo run --release -p audio-loopback --bin daisybench-test -- inspect firmware\expression_delay --midi "0.1 b0 0b 7f"
+target\release\daisybench-test inspect C:\synths\my-delay --midi "0.1 b0 0b 7f"
 ```
 
 If the project has a folder `sdcard`, every run and every test starts with a copy of it.
@@ -60,16 +60,16 @@ the command runs.
 
 ```powershell
 # What can be used
-cargo run --release -p audio-loopback --bin daisybench-live -- --list
+target\release\daisybench-live --list
 
-# A test tone through the demo, to the default output at -12 dB
-cargo run --release -p audio-loopback --bin daisybench-live -- firmware\expression_delay --input sine
+# A test tone through a project, to the default output at -12 dB
+target\release\daisybench-live C:\synths\my-delay --input sine
 
 # A guitar in the first input of an interface, a MIDI keyboard, and a recording
-cargo run --release -p audio-loopback --bin daisybench-live -- firmware\expression_delay --output Focusrite --input "Analogue 1" --input-channel 1 --midi-in Keyboard --record take.wav
+target\release\daisybench-live C:\synths\my-delay --output Focusrite --input "Analogue 1" --input-channel 1 --midi-in Keyboard --record take.wav
 ```
 
-Type `EXP1=0.5` to move a control, `midi 90 3c 64` to send a message, `status`,
+Type `RV1=0.5` to move a control, `midi 90 3c 64` to send a message, `status`,
 `show` or `quit`. Save a source file and the firmware is rebuilt and crossfaded
 in. `--help` lists everything.
 
@@ -130,7 +130,7 @@ cargo test -p audio-loopback --test virtual_midi -- --ignored
       "name": "echo after 120 ms",
       "input": { "impulse": { "level": 0.4 } },
       "seconds": 0.5,
-      "controls": { "EXP1": 0 },
+      "controls": { "RV2": 0 },
       "automation": { "RV1": { "ramp": { "from": 0, "to": 1, "duration": 1 } } },
       "midi": [{ "at": 0.1, "bytes": [176, 11, 127] }],
       "checks": [
@@ -149,10 +149,12 @@ and automation.
   `length`), `sweep` (`from_hz`, `to_hz`, `level`, `length`), `noise` (`level`,
   `length`), `wav` (a file name).
 - **Measures:** `peak_db`, `rms_db`, `tone_db` (at `hz`), `frequency`,
-  `peak_time`, `led_ma` and `lit_pixels` (of the part `name`). `from`, `to` and
+  `peak_time`, `led_ma` and `lit_pixels` (of the part `name`; also counts the lit LEDs of
+  a strip). `from`, `to` and
   `channel` (`left` or `right`) select what to look at; `min` and `max` are the
   limits.
-- `prints` lists text the firmware must print, `sends_midi` messages it must send.
+- `prints` lists text the firmware must print, `sends_midi` messages it must send, and
+  `shows` text that must be on a character display, as in `{ "DS1": "440 Hz" }`.
 
 Every test also fails on NaNs, infinities, denormals, clipping, heap use or
 waiting in the audio callback, SDRAM variables with constructors, crashes, variables

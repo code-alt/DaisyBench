@@ -21,7 +21,7 @@ fn repo_file(path: &str) -> PathBuf {
 }
 
 fn demo() -> Board {
-    Board::load(repo_file("boards/expression_delay.json")).unwrap()
+    Board::load(repo_file("tests/bench/board.json")).unwrap()
 }
 
 fn structure_errors(board: Board) -> Vec<StructureError> {

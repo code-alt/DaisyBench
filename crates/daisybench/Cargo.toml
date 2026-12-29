@@ -17,6 +17,7 @@ rfd.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sim-devices.workspace = true
+tempfile.workspace = true
 windows-sys = { workspace = true, features = [
     "Win32_System_Com",
     "Win32_System_Console",
@@ -26,7 +27,6 @@ windows-sys = { workspace = true, features = [
 
 [dev-dependencies]
 egui_kittest.workspace = true
-tempfile.workspace = true
 
 [lints]
 workspace = true

@@ -77,6 +77,9 @@ struct Pin {
     level: AtomicBool,
     /// 0 to 1, as `f32` bits.
     output: AtomicU32,
+    /// Whether there is a watcher or a source for it, so that other pins stay fast.
+    is_watched: AtomicBool,
+    has_source: AtomicBool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -121,6 +124,18 @@ pub trait SpiDevice: Send + Sync {
     fn exchange(&self, io: &McuIo, tx: Option<&[u8]>, rx: Option<&mut [u8]>);
 }
 
+/// Something that reacts when the firmware switches a pin.
+pub trait PinWatcher: Send + Sync {
+    /// Must not lock or wait, unless no firmware would do this in its audio callback.
+    fn changed(&self, io: &McuIo, pin: u16, high: bool);
+}
+
+/// Something that applies a voltage which depends on what the firmware does.
+pub trait VoltageSource: Send + Sync {
+    /// Must not lock or wait.
+    fn volts(&self, io: &McuIo) -> f64;
+}
+
 struct SpiSlot {
     bus: u8,
     /// Active-low chip select, or `None` if the device is always selected.
@@ -132,6 +147,8 @@ struct SpiSlot {
 struct Buses {
     i2c: Vec<(u8, u8, Arc<dyn I2cDevice>)>,
     spi: Vec<SpiSlot>,
+    watchers: Vec<(u16, Arc<dyn PinWatcher>)>,
+    sources: Vec<(u16, Arc<dyn VoltageSource>)>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -203,6 +220,8 @@ impl McuIo {
             input: AtomicU32::new(f32::NAN.to_bits()),
             level: AtomicBool::new(false),
             output: AtomicU32::new(0),
+            is_watched: AtomicBool::new(false),
+            has_source: AtomicBool::new(false),
         };
         Arc::new(Self {
             logic_volts: logic_volts as f32,
@@ -237,7 +256,15 @@ impl McuIo {
 
     /// RT. The voltage applied to a pin, or `None` if nothing is connected.
     pub fn input_volts(&self, pin: u16) -> Option<f64> {
-        let volts = f32::from_bits(self.pin(pin)?.input.load(Relaxed));
+        let state = self.pin(pin)?;
+        // The list is only locked for writing while a board is set up.
+        if state.has_source.load(Relaxed)
+            && let Ok(buses) = self.buses.try_read()
+            && let Some((_, source)) = buses.sources.iter().find(|(p, _)| *p == pin)
+        {
+            return Some(source.volts(self));
+        }
+        let volts = f32::from_bits(state.input.load(Relaxed));
         (!volts.is_nan()).then_some(f64::from(volts))
     }
 
@@ -308,12 +335,40 @@ impl McuIo {
         });
     }
 
+    /// What a pin puts out when it is high.
+    pub fn logic_volts(&self) -> f64 {
+        f64::from(self.logic_volts)
+    }
+
+    /// Tells a part whenever the firmware switches one of these pins.
+    pub fn attach_watcher(&self, pins: &[u16], watcher: Arc<dyn PinWatcher>) {
+        let mut buses = self.buses.write().unwrap_or_else(|e| e.into_inner());
+        for &number in pins {
+            if let Some(pin) = self.pin(number) {
+                buses.watchers.push((number, watcher.clone()));
+                pin.is_watched.store(true, Relaxed);
+            }
+        }
+    }
+
+    /// Replaces the voltage of `set_input` by one that is asked for whenever the
+    /// firmware reads the pin.
+    pub fn attach_source(&self, number: u16, source: Arc<dyn VoltageSource>) {
+        let mut buses = self.buses.write().unwrap_or_else(|e| e.into_inner());
+        if let Some(pin) = self.pin(number) {
+            buses.sources.push((number, source));
+            pin.has_source.store(true, Relaxed);
+        }
+    }
+
     /// Unplugs everything, to make way for another board.
     pub fn detach_all(&self) {
         *self.buses.write().unwrap_or_else(|e| e.into_inner()) = Buses::default();
         for pin in &self.pins {
             pin.input.store(f32::NAN.to_bits(), Relaxed);
             pin.level.store(false, Relaxed);
+            pin.is_watched.store(false, Relaxed);
+            pin.has_source.store(false, Relaxed);
         }
     }
 
@@ -375,15 +430,27 @@ impl McuIo {
         match pin_use {
             PinUse::Mode(PinMode::GpioOut) => driven_high,
             PinUse::Mode(PinMode::GpioOutOpenDrain) if !driven_high => false,
+            _ if pin.has_source.load(Relaxed) => {
+                let volts = self.input_volts(number).unwrap_or(0.0);
+                volts >= f64::from(self.logic_volts) / 2.0
+            }
             _ if self.input_volts(number).is_some() => pin.level.load(Relaxed),
             _ => pull == Pull::Up,
         }
     }
 
     /// RT. Drives a pin as the firmware would, with a value from 0 to 1.
-    pub fn write_output(&self, pin: u16, value: f32) {
-        if let Some(pin) = self.pin(pin) {
-            pin.output.store(value.clamp(0.0, 1.0).to_bits(), Relaxed);
+    pub fn write_output(&self, number: u16, value: f32) {
+        let Some(pin) = self.pin(number) else { return };
+        let before = pin.output.swap(value.clamp(0.0, 1.0).to_bits(), Relaxed);
+        let is_high = value >= 0.5;
+        if pin.is_watched.load(Relaxed)
+            && (f32::from_bits(before) >= 0.5) != is_high
+            && let Ok(buses) = self.buses.try_read()
+        {
+            for (_, watcher) in buses.watchers.iter().filter(|(p, _)| *p == number) {
+                watcher.changed(self, number, is_high);
+            }
         }
     }
 
@@ -408,9 +475,12 @@ impl McuIo {
         bus: u8,
         hardware_select: Option<u16>,
         tx: Option<&[u8]>,
-        rx: Option<&mut [u8]>,
+        mut rx: Option<&mut [u8]>,
     ) {
-        let device = {
+        if let Some(rx) = &mut rx {
+            rx.fill(0xff);
+        }
+        let devices: Vec<_> = {
             let buses = self.buses.read().unwrap_or_else(|e| e.into_inner());
             let selected = |slot: &&SpiSlot| {
                 slot.bus == bus
@@ -419,12 +489,16 @@ impl McuIo {
                             || (self.pin_use(pin).0 != PinUse::Unused && self.output(pin) < 0.5)
                     })
             };
-            buses.spi.iter().find(selected).map(|s| s.device.clone())
+            let all = buses.spi.iter().filter(selected);
+            all.map(|s| (s.select.is_some(), s.device.clone()))
+                .collect()
         };
-        match (device, rx) {
-            (Some(device), rx) => device.exchange(self, tx, rx),
-            (None, Some(rx)) => rx.fill(0xff),
-            (None, None) => {}
+        // All of them listen. Parts without a select pin, such as LED strips, do not answer
+        // if another one can.
+        let answers = devices.iter().position(|(has_select, _)| *has_select);
+        for (index, (_, device)) in devices.iter().enumerate() {
+            let is_answer = index == answers.unwrap_or(0);
+            device.exchange(self, tx, if is_answer { rx.take() } else { None });
         }
     }
 
@@ -497,6 +571,8 @@ impl McuIo {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::AtomicUsize;
+
     use super::*;
 
     const INPUT: u8 = 1;
@@ -595,6 +671,38 @@ mod tests {
     }
 
     #[test]
+    fn parts_follow_the_pins_at_once() {
+        /// Repeats pin 5 on pin 6, and gives pin 7 as many volts as pin 5 has been high.
+        #[derive(Default)]
+        struct Follower(AtomicU32);
+        impl PinWatcher for Follower {
+            fn changed(&self, io: &McuIo, _: u16, high: bool) {
+                io.set_input(6, if high { 3.3 } else { 0.0 });
+                self.0.fetch_add(u32::from(high), Relaxed);
+            }
+        }
+        impl VoltageSource for Follower {
+            fn volts(&self, _: &McuIo) -> f64 {
+                f64::from(self.0.load(Relaxed))
+            }
+        }
+        let io = McuIo::new(3.3);
+        let follower = Arc::new(Follower::default());
+        io.attach_watcher(&[5], follower.clone());
+        io.attach_source(7, follower);
+        assert!(!io.read_level(7));
+        for high in [1.0, 1.0, 0.0, 1.0] {
+            io.write_output(5, high);
+            assert_eq!(io.read_level(6), high == 1.0);
+        }
+        assert_eq!(io.input_volts(7), Some(2.0));
+        assert!(io.read_level(7));
+        assert_eq!(io.read_adc(7), 39718);
+        io.detach_all();
+        assert_eq!(io.input_volts(7), None);
+    }
+
+    #[test]
     fn numbers_outside_the_pin_bank_are_ignored() {
         let io = McuIo::new(3.3);
         io.configure(crate::abi::NO_PIN, OUTPUT, 0);
@@ -670,5 +778,30 @@ mod tests {
         io.write_output(9, 1.0);
         assert_eq!(transfer(None), [0xff, 0xff]);
         assert_eq!(transfer(Some(9)), [1, 2], "selected by the peripheral");
+    }
+
+    #[test]
+    fn spi_devices_without_a_select_pin_listen_to_everything() {
+        #[derive(Default)]
+        struct Listener(AtomicUsize);
+        impl SpiDevice for Listener {
+            fn exchange(&self, _: &McuIo, tx: Option<&[u8]>, rx: Option<&mut [u8]>) {
+                let count = tx.map_or(0, <[u8]>::len);
+                self.0.fetch_add(count, Relaxed);
+                if let Some(rx) = rx {
+                    rx.fill(7);
+                }
+            }
+        }
+        let io = McuIo::new(3.3);
+        let (strip, display) = (Arc::new(Listener::default()), Arc::new(Listener::default()));
+        io.attach_spi(0, None, strip.clone());
+        io.attach_spi(0, Some(9), display.clone());
+        io.spi_transfer(0, None, Some(&[1, 2]), None);
+        let mut rx = [0; 3];
+        io.spi_transfer(0, Some(9), Some(&[1, 2, 3]), Some(&mut rx));
+        assert_eq!(rx, [7; 3]);
+        assert_eq!(strip.0.load(Relaxed), 5);
+        assert_eq!(display.0.load(Relaxed), 3);
     }
 }

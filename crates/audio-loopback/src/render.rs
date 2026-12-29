@@ -89,6 +89,10 @@ pub struct Rendered {
     pub leds: Vec<(String, Vec<f32>)>,
     /// What each display showed at the end.
     pub displays: Vec<(String, DisplayFrame)>,
+    /// What was on each character display at the end.
+    pub texts: Vec<(String, [String; 2])>,
+    /// Colours of the LEDs on strips and button grids at the end.
+    pub lights: Vec<(String, Vec<[u8; 3]>)>,
     /// Positions of the controls at the end.
     pub controls: Vec<(String, f64)>,
     /// Voltages of the nets at the end, where something determines them.
@@ -245,6 +249,12 @@ fn run(
         displays: panel
             .displays()
             .map(|(name, display)| (name.to_owned(), display.frame()))
+            .collect(),
+        texts: (panel.texts())
+            .map(|(name, lcd)| (name.to_owned(), lcd.lines()))
+            .collect(),
+        lights: (panel.lights())
+            .map(|(name, lights)| (name.to_owned(), lights.colors().collect()))
             .collect(),
         controls: panel
             .controls()

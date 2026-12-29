@@ -56,7 +56,7 @@
 #include "dev/tlv493d.h"
 #include "dev/dotstar.h"
 #include "dev/neopixel.h"
-#include "dev/neotrellis.h"
+#include "daisybench_neotrellis.h"
 #include "dev/icm20948.h"
 #include "ui/ButtonMonitor.h"
 #include "ui/PotMonitor.h"
