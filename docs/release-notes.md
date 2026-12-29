@@ -2,7 +2,7 @@ Write C++ for the Daisy Seed, try it on a virtual breadboard, and send it to the
 
 1. Download `DaisyBench-…-windows.zip` below and extract it to a folder of yours, such as Documents.
 2. Open `daisybench.exe` in it. The demo starts to play through your default output.
-3. File > New project starts one of your own and opens its code. Each time you save, the new version plays.
+3. File > New project starts one of your own. Its program is on the Code tab. Each time you save, the new version plays.
 4. Connect your Daisy by USB and click "Send to Daisy". DaisyBench tells you which buttons to press on the board, and installs the USB driver the first time.
 
 There is nothing else to install: the compilers, libDaisy and DaisySP are included. Windows may warn about the program because it is not signed; choose More info > Run anyway.

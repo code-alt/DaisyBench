@@ -71,6 +71,11 @@ fn take_pictures_of_new_projects() {
     save(&mut window, "new-seed");
     click(&mut window, "Daisy Pod");
     save(&mut window, "new-pod");
+    window.key_press(Key::Escape);
+    window.state_mut().show_left(Left::Parts);
+    window.step();
+    window.get_by_label("Other part").scroll_to_me();
+    save(&mut window, "parts-end");
 }
 
 #[test]

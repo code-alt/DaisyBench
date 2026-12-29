@@ -34,7 +34,7 @@ the window.
 
 File > New project starts one of your own: for a Seed or a Daisy Pod, with a working volume
 knob, a tone, synth, delay, drum machine or looper to change to your liking, or with
-nothing but the Daisy, and opens its code. Edit it right there, or in your own editor;
+nothing but the Daisy. The Code tab has its program. Edit it right there, or in your own editor;
 each time you save, the new version plays.
 
 ## Put it on a real Daisy

@@ -30,15 +30,15 @@ it.
 ## A first project
 
 1. File > New project (Ctrl+N). Give it a name, and choose what it starts with:
-   - Starter parts: audio in and out, and a volume knob that works.
-   - Bare board: only the Daisy and its supply, with firmware that is silent.
+   for a Seed, a volume knob, tone, synth, delay, drum machine or looper; for a Daisy Pod,
+   a tour of it or a synth; or for either, a bare board with firmware that is silent.
 
    Every project has a `main.cpp`, a `board.json`, and a `daisybench.json` that
    names the board. The rest is up to you: tests, a guide for AI tools
    (`AGENTS.md`), code completion for VS Code, a `Makefile` for the real Daisy,
    and a `.gitignore`.
 2. "Audio and MIDI" > Input > Test tone, and turn the knob on the board.
-3. `main.cpp` is open in the middle, under Code. Change something and save with
+3. The Code tab next to Board has `main.cpp`. Change something and save with
    Ctrl+S. The firmware is rebuilt and crossfaded in while the sound continues. If it
    does not compile, the last version keeps playing and the errors are listed under
    Problems.

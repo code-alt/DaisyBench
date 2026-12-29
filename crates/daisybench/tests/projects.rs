@@ -129,7 +129,10 @@ fn a_project_is_created_as_wished() {
         assert!(row.is_some(), "{name}");
     }
     assert!(!folder.join("Makefile").exists());
-    // Ready to write code.
+    // The board comes first, and its code is a click away.
+    assert!(window.state().editor().is_empty());
+    assert!(!has(&window, "Open in my editor"));
+    click(&mut window, "Code");
     assert!(!window.state().editor().is_empty());
     assert!(has(&window, "Open in my editor"));
     let guide = std::fs::read_to_string(folder.join("AGENTS.md")).unwrap();

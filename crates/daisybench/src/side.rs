@@ -153,6 +153,8 @@ pub fn palette(ui: &mut Ui) -> Option<PartKind> {
                     }
                 }
             }
+            // Room below the last one, at the end of the list.
+            ui.add_space(14.0);
         });
     chosen
 }

@@ -234,8 +234,6 @@ pub struct App {
     previews: BTreeSet<String>,
     /// Asks about unsaved changes before this happens.
     pending: Option<Next>,
-    /// The file to edit first in a new project.
-    pending_file: Option<PathBuf>,
     closing: bool,
     board_time: Option<SystemTime>,
     last_look: Instant,
@@ -299,7 +297,6 @@ impl App {
             show_devices: false,
             previews: BTreeSet::new(),
             pending: None,
-            pending_file: None,
             closing: false,
             board_time: None,
             last_look: Instant::now(),
@@ -565,14 +562,7 @@ impl App {
                 self.closing = true;
                 ctx.send_viewport_cmd(ViewportCommand::Close);
             }
-            Next::Open(path) => {
-                self.open_project(&path);
-                if let Some(file) = self.pending_file.take()
-                    && !self.settings.own_editor
-                {
-                    self.edit(file, None);
-                }
-            }
+            Next::Open(path) => self.open_project(&path),
         }
     }
 
@@ -871,7 +861,7 @@ impl App {
                     self.settings.projects_folder = folder.parent().map(Path::to_owned);
                     self.settings.new_project = options;
                     self.save_settings();
-                    self.pending_file = Some(folder.join("main.cpp"));
+                    self.central = Central::Board;
                     self.proceed(ctx, Next::Open(folder));
                 }
                 Err(error) => wizard.error = Some(error),
@@ -1878,7 +1868,6 @@ impl App {
                 }
                 if ui.button("Cancel").clicked() {
                     self.pending = None;
-                    self.pending_file = None;
                 }
             });
         });
